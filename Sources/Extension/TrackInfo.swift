@@ -11,6 +11,9 @@ struct TrackInfo {
     var details: [String] = []   // e.g. ["FLAC", "44.1 kHz", "16-bit"]
     /// "flac", "aiff" or "wav" when the file is integer lossless audio in one of those containers (conversion source).
     var losslessFormat: String?
+    /// 44100 or 48000 for lossless mono/stereo files above 48 kHz, which CDJs before the NXS2 can't play: the exact
+    /// half for 88.2/96 kHz. 44.1 and 48 kHz at 16 or 24 bits play on every CDJ, so those get no offer.
+    var cdjRate: Double?
 
     /// Fast (a few ms): AudioToolbox reads FLAC Vorbis comments and ID3/iTunes/RIFF tags; AVAsset does not see FLAC tags.
     static func read(url: URL) -> TrackInfo {
@@ -83,6 +86,9 @@ struct TrackInfo {
         case (kAudioFormatLinearPCM, "aif"), (kAudioFormatLinearPCM, "aiff"), (kAudioFormatLinearPCM, "aifc"):
             losslessFormat = isFloat ? nil : "aiff"
         default: losslessFormat = nil
+        }
+        if losslessFormat != nil, asbd.mChannelsPerFrame <= 2, asbd.mSampleRate > 48000 {
+            cdjRate = asbd.mSampleRate.truncatingRemainder(dividingBy: 44100) == 0 ? 44100 : 48000
         }
         return hasTitle
     }

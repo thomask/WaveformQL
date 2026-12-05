@@ -18,8 +18,11 @@ a Spek-style spectrogram, and lossless format conversion (FLAC ↔ AIFF ↔ WAV,
 - `Sources/App/` – host app `local.waveformql` (LSUIElement). Does conversions because the extension's sandbox
   can only read the previewed file. Receives `waveformql://convert?path=&to=&job=`, replies with the distributed
   notification `local.waveformql.conversion` (object `"<job>\t<ok|error>\t<name or message>"`; sandboxed observers
-  get no userInfo). Also `WaveformQL --convert <file> <flac|aiff|wav>` for testing.
-  - `Converter.swift` – bit-exact copy via AVAudioFile, temp file + atomic move, never overwrites
+  get no userInfo). Also `WaveformQL --convert <file> <flac|aiff|wav> [44100|48000]` for testing.
+  - `Converter.swift` – bit-exact copy via AVAudioFile, temp file + atomic move, never overwrites. `cd`: 44.1 kHz /
+    `&rate=44100|48000`: resampled copy (mastering quality, bit depth kept) for 88.2/96 kHz sources only: 44.1/48 kHz
+    at 16/24-bit plays on every CDJ (CDJ-850 onward); above 48 kHz needs an NXS2/3000. Core Audio refuses dither with
+    Int32 output, so dither only for 16-bit
 - `Sources/Shared/Tags.swift` – FLAC Vorbis comments/PICTURE ↔ ID3v2.3 chunk (AIFF `ID3 `, WAV `id3 `), TXXX for
   unknown keys; also MP3's leading ID3 tag (artwork). Used by both targets
 - `Tools/render/` – renders the preview to PNG without Quick Look (no autoplay)
@@ -60,6 +63,17 @@ extension's container cache can't be deleted from the shell; a new path means a 
   press) before delivering mouseDown; mouse moves arrive in ~10 ms. `PressWatcher` (Views.swift) polls the button
   while the pointer is over a control and acts on the press itself, then drops the late event. Seek and audio were
   never the slow part (2–10 ms) – measure event delay with `ProcessInfo.systemUptime - event.timestamp` first.
+- Quick Look reports a close only after its close animation (~1.2 s after Space). `CGEventSource.keyState` works in
+  the sandbox (no Input Monitoring needed), so a fresh Space/Esc press while visible stops playback right away.
+- Quick Look doesn't always send appear/disappear when switching tracks (seen: switching away from one 48 kHz WAV left
+  its preview alive and on screen while the next preview autoplayed). Playback therefore follows window occlusion:
+  only a visible preview autoplays, hidden pauses, shown again resumes. Jumping back and forth, Quick Look also
+  re-shows previews it kept alive (no new preview, no appear) without hiding the one it covers, so a preview that
+  becomes visible again takes playback back.
+- The extension sandbox forbids Launch Services opens (`missing "(allow lsopen)"`), including
+  `extensionContext.open`; the `com.apple.security.temporary-exception.sbpl` entitlement re-allows it.
+- Music on SMB shares: `Data(contentsOf:options: .mappedIfSafe)` reads the WHOLE file on network volumes (use
+  `.alwaysMapped`), and parallel analysis reads starve playback; analysis waits for playback and uses 2 threads there.
 - A bare `AudioConverter` fails FLAC packets with paramErr (-50) whatever the output format; `AVAudioConverter`
   with the file's magic cookie decodes them bit-exactly.
 - Verify conversions are bit-exact by decoding source and output with `AVAudioFile(commonFormat: .pcmFormatInt32)`

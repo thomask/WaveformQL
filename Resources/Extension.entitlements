@@ -4,5 +4,10 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key><true/>
 	<key>com.apple.security.files.user-selected.read-only</key><true/>
+	<!-- Lets the convert buttons open waveformql:// (the host app does the conversion): the sandbox blocks app launches. -->
+	<key>com.apple.security.temporary-exception.sbpl</key>
+	<array>
+		<string>(allow lsopen)</string>
+	</array>
 </dict>
 </plist>

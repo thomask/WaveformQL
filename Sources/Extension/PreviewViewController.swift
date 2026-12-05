@@ -29,7 +29,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     private let titleLabel = makeLabel(size: 19, weight: .semibold, color: .labelColor)
     private let detailLabel = makeLabel(size: 11.5, weight: .regular, color: .tertiaryLabelColor)
     private let convertBox = NSStackView()
-    private let convertButtons = NSStackView()
+    private var convertButtons: [NSButton] = []
+    private var cdjRate: Double?
+    private var rateLabel: String { cdjRate == 44100 ? "44.1 kHz" : "48 kHz" }
     private let convertStatus = makeLabel(size: 11, weight: .regular, color: .secondaryLabelColor)
 
     private var fileURL: URL?
@@ -39,7 +41,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     private var autoplayed = false
     private var analysisStarted = false
     private var closeKeyWasUp = false
-    private var lastKeyDown = false   // DEBUG-CLOSE
+    private var pausedByHiding = false
+    private var visibilityObserver: NSObjectProtocol?
     var autoplay = true                 // the render tool turns this off
     private var ticker: Timer?
     private let cancel = CancelToken()
@@ -48,24 +51,24 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     var onReady: (() -> Void)?          // metadata, waveform and spectrogram all loaded (used by the render tool)
 
     override func loadView() {
-        logger.notice("loadView @\(sinceLaunch(), privacy: .public)ms, input monitoring: \(CGPreflightListenEventAccess(), privacy: .public)")   // DEBUG-CLOSE
+        logger.notice("loadView @\(sinceLaunch(), privacy: .public)ms")
         Playback.shared.warmUp()
         let root = RootView(frame: NSRect(x: 0, y: 0, width: 860, height: 520))
         root.onWindowChange = { [weak self] window in
             logger.notice("window \(window == nil ? "removed" : "attached", privacy: .public)")
             if window == nil, self?.appeared == true { self?.close(reason: "window removed") }
+            self?.observeVisibility(of: window)
         }
 
+        titleLabel.maximumNumberOfLines = 2   // long remix titles next to the convert buttons
+        titleLabel.cell?.wraps = true
+        titleLabel.cell?.truncatesLastVisibleLine = true
         let text = NSStackView(views: [artistLabel, titleLabel, detailLabel])
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 3
 
-        let convertLabel = Self.makeLabel(size: 11, weight: .medium, color: .tertiaryLabelColor)
-        convertLabel.stringValue = "Convert to"
-        convertButtons.orientation = .horizontal
-        convertButtons.spacing = 6
-        convertBox.setViews([convertLabel, convertButtons, convertStatus], in: .top)
+        convertBox.setViews([convertStatus], in: .top)
         convertBox.orientation = .vertical
         convertBox.alignment = .trailing
         convertBox.spacing = 5
@@ -202,15 +205,31 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
         spectrogram.isLossless = info.losslessFormat != nil
 
         // Lossless sources only: converting MP3/AAC to a lossless container would just bloat the file.
-        if let source = info.losslessFormat {
-            for target in ["flac", "aiff", "wav"] where target != source {
-                let b = NSButton(title: target.uppercased(), target: self, action: #selector(convertClicked(_:)))
-                b.identifier = NSUserInterfaceItemIdentifier(target)
-                b.bezelStyle = .push
-                b.controlSize = .small
-                b.font = .systemFont(ofSize: 11, weight: .medium)
-                convertButtons.addArrangedSubview(b)
+        // Rows: same quality in another format; for 88.2/96 kHz sources also 44.1/48 kHz in any format. Columns line up.
+        if let source = info.losslessFormat, convertButtons.isEmpty {
+            func row(_ title: String, cd: Bool) -> [NSView] {
+                let label = Self.makeLabel(size: 11, weight: .medium, color: .tertiaryLabelColor)
+                label.stringValue = title
+                return [label] + ["flac", "aiff", "wav"].compactMap { format in
+                    guard cd || format != source else { return info.cdjRate != nil ? NSGridCell.emptyContentView : nil }
+                    let b = NSButton(title: format.uppercased(), target: self, action: #selector(convertClicked(_:)))
+                    b.identifier = NSUserInterfaceItemIdentifier(format)
+                    b.tag = cd ? 1 : 0
+                    if cd { b.toolTip = "\(format.uppercased()) at \(rateLabel), same bit depth: plays on every CDJ" }
+                    b.bezelStyle = .push
+                    b.controlSize = .small
+                    b.font = .systemFont(ofSize: 11, weight: .medium)
+                    convertButtons.append(b)
+                    return b
+                }
             }
+            cdjRate = info.cdjRate
+            let grid = NSGridView(views: [row("Convert to", cd: false)] + (cdjRate != nil ? [row(rateLabel, cd: true)] : []))
+            grid.rowSpacing = 6
+            grid.columnSpacing = 6
+            grid.yPlacement = .center
+            grid.column(at: 0).xPlacement = .trailing
+            convertBox.insertView(grid, at: 0, in: .top)
             convertBox.isHidden = false
         }
     }
@@ -231,31 +250,22 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
         c.host = "convert"
         c.queryItems = [URLQueryItem(name: "path", value: url.path), URLQueryItem(name: "to", value: target),
                         URLQueryItem(name: "job", value: job)]
+            + (sender.tag == 1 ? [URLQueryItem(name: "rate", value: cdjRate.map { String(Int($0)) })] : [])
         guard let request = c.url else { return }
 
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(conversionFinished(_:)),
                                                             name: conversionFinishedNotification, object: nil)
-        setConverting(true, status: "Converting to \(target.uppercased())…")
-        // The extension's own API first: a sandboxed extension's NSWorkspace.open is refused ("couldn't be opened").
-        let viaWorkspace = { [weak self] in
-            let config = NSWorkspace.OpenConfiguration()
-            config.activates = false
-            NSWorkspace.shared.open(request, configuration: config) { _, error in
-                guard let error else { return }
-                let e = error as NSError
-                DispatchQueue.main.async {
-                    logger.error("could not reach host app: \(e.domain, privacy: .public) \(e.code, privacy: .public) \(String(describing: e.userInfo), privacy: .public)")
-                    self?.setConverting(false, status: "Couldn't start WaveformQL app")
-                }
+        setConverting(true, status: "Converting to \(sender.title)\(sender.tag == 1 ? " " + rateLabel : "")…")
+        // Needs the "(allow lsopen)" sandbox exception (Extension.entitlements); extensionContext.open always fails here.
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.open(request, configuration: config) { [weak self] _, error in
+            guard let error else { return }
+            let e = error as NSError
+            DispatchQueue.main.async {
+                logger.error("could not reach host app: \(e.domain, privacy: .public) \(e.code, privacy: .public) \(String(describing: e.userInfo), privacy: .public)")
+                self?.setConverting(false, status: "Couldn't start WaveformQL app")
             }
-        }
-        guard let context = extensionContext else {
-            logger.notice("no extensionContext")
-            return viaWorkspace()
-        }
-        context.open(request) { ok in
-            logger.notice("extensionContext.open: \(ok, privacy: .public)")
-            if !ok { DispatchQueue.main.async(execute: viaWorkspace) }
         }
     }
 
@@ -268,7 +278,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     }
 
     private func setConverting(_ busy: Bool, status: String) {
-        convertButtons.arrangedSubviews.forEach { ($0 as? NSButton)?.isEnabled = !busy }
+        convertButtons.forEach { $0.isEnabled = !busy }
         convertStatus.stringValue = status
         convertStatus.isHidden = false
     }
@@ -306,7 +316,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
 
     /// Autoplay once the view is on screen and the file is open.
     private func startIfReady() {
-        guard appeared, autoplay, !autoplayed, let file = audioFile else { return }
+        guard appeared, autoplay, !autoplayed, isVisible, let file = audioFile else { return }
         closeKeyWasUp = false
         autoplayed = true
         let playback = Playback.shared
@@ -372,12 +382,45 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     /// of either while we're visible stops the audio at once (a press still held from opening the preview doesn't count).
     private func closeKeyPressed() -> Bool {
         let down = CGEventSource.keyState(.combinedSessionState, key: 49) || CGEventSource.keyState(.combinedSessionState, key: 53)
-        if down != lastKeyDown {   // DEBUG-CLOSE
-            lastKeyDown = down
-            logger.notice("DEBUG-CLOSE key down=\(down, privacy: .public) wasUp=\(self.closeKeyWasUp, privacy: .public) visible=\(self.view.window?.occlusionState.contains(.visible) == true, privacy: .public)")
-        }
         defer { if !down { closeKeyWasUp = true } }
-        return down && closeKeyWasUp && view.window?.occlusionState.contains(.visible) == true
+        return down && closeKeyWasUp && isVisible
+    }
+
+    private var isVisible: Bool { view.window?.occlusionState.contains(.visible) == true }
+
+    /// Quick Look doesn't always tell a preview it was switched away from or back to (no appear/disappear calls), so
+    /// the preview that is actually on screen is the one that plays: hidden pauses, shown again resumes.
+    private func observeVisibility(of window: NSWindow?) {
+        if let visibilityObserver { NotificationCenter.default.removeObserver(visibilityObserver) }
+        visibilityObserver = nil
+        guard let window else { return }
+        visibilityObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                                    object: window, queue: .main) { [weak self] _ in
+            self?.visibilityChanged()
+        }
+    }
+
+    private func visibilityChanged() {
+        let playback = Playback.shared
+        logger.notice("visible=\(self.isVisible, privacy: .public): \(self.fileURL?.lastPathComponent ?? "", privacy: .public)")
+        if isVisible {
+            if autoplay, autoplayed, !playback.isOwned(by: self), let file = audioFile {
+                // Jumping back and forth, Quick Look re-shows a preview it kept alive and doesn't tell the one it
+                // covers: the preview on screen takes the audio back, from where it was.
+                playback.take(file, for: self)
+                playback.play(from: waveform.progress * playback.duration, for: self)
+                startTicker()
+            } else if pausedByHiding, playback.isOwned(by: self) {
+                playback.play(from: playback.currentTime, for: self)
+                startTicker()
+            }
+            startIfReady()
+            pausedByHiding = false
+        } else if playback.isOwned(by: self), playback.isPlaying {
+            playback.pause(for: self)
+            pausedByHiding = true
+        }
+        syncUI()
     }
 
     private func startTicker() {
@@ -395,6 +438,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     deinit {
         logger.notice("deinit")
         DistributedNotificationCenter.default().removeObserver(self)
+        if let visibilityObserver { NotificationCenter.default.removeObserver(visibilityObserver) }
         cancel.cancel()
         ticker?.invalidate()
         DispatchQueue.main.async { Playback.shared.stopIfOrphaned() }

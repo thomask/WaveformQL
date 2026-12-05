@@ -1,8 +1,9 @@
 import Cocoa
 
 // Host app for the Quick Look extension. Also does the format conversions the sandboxed extension can't:
-//   waveformql://convert?path=<file>&to=flac|aiff|wav&job=<id>   (sent by the preview's Convert buttons)
-//   WaveformQL --convert <file> <flac|aiff|wav>                   (command line, for testing)
+//   waveformql://convert?path=<file>&to=flac|aiff|wav[&rate=44100|48000]&job=<id>   (sent by the preview's Convert buttons)
+//   WaveformQL --convert <file> <flac|aiff|wav> [44100|48000]                       (command line, for testing)
+// rate: resample (for 88.2/96 kHz sources) instead of a bit-exact copy.
 // Runs without a Dock icon (LSUIElement) and quits when idle.
 
 let conversionFinished = Notification.Name("local.waveformql.conversion")
@@ -14,7 +15,8 @@ if let i = args.firstIndex(of: "--convert"), args.count > i + 2 {
         exit(2)
     }
     do {
-        print(try Converter.convert(URL(fileURLWithPath: args[i + 1]), to: target).path)
+        let rate = args.count > i + 3 ? Double(args[i + 3]) : nil
+        print(try Converter.convert(URL(fileURLWithPath: args[i + 1]), to: target, sampleRate: rate).path)
         exit(0)
     } catch {
         fputs("error: \(error.localizedDescription)\n", stderr)
@@ -54,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global(qos: .userInitiated).async {
             let result: String
             do {
-                let out = try Converter.convert(URL(fileURLWithPath: path), to: target)
+                let out = try Converter.convert(URL(fileURLWithPath: path), to: target, sampleRate: param("rate").flatMap(Double.init))
                 result = "ok\t\(out.lastPathComponent)"
             } catch {
                 result = "error\t\(error.localizedDescription)"
