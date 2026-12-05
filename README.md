@@ -73,6 +73,9 @@ cd WaveformQL
 ./build.sh --release   # universal build packed into build/WaveformQL-<version>.dmg
 ```
 
+Release builds are signed with a self-made "WaveformQL" certificate rather than a personal one: create it once with
+`Tools/make-signing-identity.sh` (it's stored in `~/.config/waveformql/`; keep it, so updates count as the same app).
+
 ## Under the hood
 
 Quick Look gives a preview very little time and a tight sandbox. A few things that make it feel instant:

@@ -32,12 +32,15 @@ a Spek-style spectrogram, and lossless format conversion (FLAC ↔ AIFF ↔ WAV,
 
 ```sh
 ./build.sh                                   # build, sign (Apple Development), install to ~/Applications, register
-./build.sh --release                         # universal DMG in build/ (not notarized), for GitHub releases
+./build.sh --release                         # universal DMG in build/ (not notarized), for GitHub releases. Signed
+                                             # with the self-signed "WaveformQL" cert from ~/.config/waveformql/
+                                             # (Tools/make-signing-identity.sh), via a throwaway keychain
 ./render.sh <audio> <out.png> [progress] [hover]   # LIGHT=1 for light mode
 ./check.sh <audio>...                        # run after touching AudioSource.swift
 ~/Applications/WaveformQL.app/Contents/MacOS/WaveformQL --convert <file> aiff
 /usr/bin/log show --last 2m --style compact --predicate 'subsystem == "io.github.thomask.waveformql"'   # extension logs
-qlmanage -p <file>                           # open a preview (plays audio: autoplay)
+qlmanage -p <file>                           # open a preview; autoplays only if its window is visible, and
+                                             # qlmanage's window often opens behind the active app
 ```
 
 `log` is a zsh builtin – use `/usr/bin/log`. After `build.sh`, the first `qlmanage -p` can still hit the old

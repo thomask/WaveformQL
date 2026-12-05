@@ -39,9 +39,23 @@ compile $APP/Contents/MacOS/WaveformQL -module-name WaveformQL Sources/App/*.swi
 cp Resources/App-Info.plist $APP/Contents/Info.plist
 
 # Sign inside-out
-codesign --force --options runtime --timestamp=none -s "$IDENTITY" \
-  --entitlements Resources/Extension.entitlements $APPEX
-codesign --force --options runtime --timestamp=none -s "$IDENTITY" $APP
+SIGN=(-s "$IDENTITY")
+if (( RELEASE )); then
+  # Releases: the self-signed "WaveformQL" certificate (Tools/make-signing-identity.sh), so no personal name in the
+  # app, yet the same signer every version. Loaded into a throwaway keychain: no prompts, login keychain untouched.
+  P12=${WAVEFORMQL_P12:-$HOME/.config/waveformql/signing.p12}
+  [[ -f $P12 ]] || { echo "No $P12: run Tools/make-signing-identity.sh once"; exit 1; }
+  KC=$PWD/build/signing.keychain-db
+  KCPW=$(uuidgen)
+  security create-keychain -p $KCPW $KC
+  trap "security delete-keychain $KC" EXIT
+  security unlock-keychain -p $KCPW $KC
+  security import $P12 -k $KC -P waveformql -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k $KCPW $KC >/dev/null
+  SIGN=(--keychain $KC -s WaveformQL)
+fi
+codesign --force --options runtime --timestamp=none $SIGN --entitlements Resources/Extension.entitlements $APPEX
+codesign --force --options runtime --timestamp=none $SIGN $APP
 
 if (( RELEASE )); then
   # Disk image with an Applications shortcut to drag onto. Not notarized: first open needs Privacy & Security → Open Anyway.
