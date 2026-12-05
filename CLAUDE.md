@@ -1,0 +1,66 @@
+# WaveformQL
+
+Replaces macOS's Quick Look preview for audio files (Finder → Space) with a SoundCloud-style waveform player,
+a Spek-style spectrogram, and lossless format conversion (FLAC ↔ AIFF ↔ WAV, never from lossy sources).
+
+## Layout
+
+- `Sources/Extension/` – the Quick Look preview extension (`local.waveformql.preview`, sandboxed)
+  - `PreviewViewController.swift` – layout, lifecycle, autoplay, convert buttons. Startup order is the priority
+    order: completion handler at once, then file open + engine, tags, waveform, spectrogram (logs `@<ms since launch>`)
+  - `Playback.swift` – one shared `AVAudioEngine` per process (only one preview plays; warm engine → ~15 ms start).
+    Cold start: output unit + engine start run on a setup queue while Quick Look shows the window
+  - `AudioSource.swift` – reader for the parallel analysis; FLAC gets its own frame index + per-thread decoder
+  - `WaveformAnalyzer.swift` – RMS per bucket, parallel decode, cached in the extension's Caches/Waveforms
+  - `Spectrogram.swift` – FFT analysis, half-linear/half-mel axis, cutoff detection, view (pre-scaled bitmaps)
+  - `WaveformView.swift`, `Views.swift` (ScrubView base + ease-out animation, play button, artwork, palette)
+  - `TrackInfo.swift` – tags/format via AudioToolbox + `Tags` (AVAsset can't read FLAC tags; last-resort artwork)
+- `Sources/App/` – host app `local.waveformql` (LSUIElement). Does conversions because the extension's sandbox
+  can only read the previewed file. Receives `waveformql://convert?path=&to=&job=`, replies with the distributed
+  notification `local.waveformql.conversion` (object `"<job>\t<ok|error>\t<name or message>"`; sandboxed observers
+  get no userInfo). Also `WaveformQL --convert <file> <flac|aiff|wav>` for testing.
+  - `Converter.swift` – bit-exact copy via AVAudioFile, temp file + atomic move, never overwrites
+- `Sources/Shared/Tags.swift` – FLAC Vorbis comments/PICTURE ↔ ID3v2.3 chunk (AIFF `ID3 `, WAV `id3 `), TXXX for
+  unknown keys; also MP3's leading ID3 tag (artwork). Used by both targets
+- `Tools/render/` – renders the preview to PNG without Quick Look (no autoplay)
+- `Tools/check/` – decodes with `AudioSource` vs `AVAudioFile` (must be bit-identical) and prints the cutoff
+
+## Commands
+
+```sh
+./build.sh                                   # build, sign (Apple Development), install to ~/Applications, register
+./render.sh <audio> <out.png> [progress] [hover]   # LIGHT=1 for light mode
+./check.sh <audio>...                        # run after touching AudioSource.swift
+~/Applications/WaveformQL.app/Contents/MacOS/WaveformQL --convert <file> aiff
+/usr/bin/log show --last 2m --style compact --predicate 'subsystem == "local.waveformql"'   # extension logs
+qlmanage -p <file>                           # open a preview (plays audio: autoplay)
+```
+
+`log` is a zsh builtin – use `/usr/bin/log`. After `build.sh`, the first `qlmanage -p` can still hit the old
+registration; run it again. Cold-start test: `pkill -x WaveformPreview`, then preview a fresh copy of a file (the
+extension's container cache can't be deleted from the shell; a new path means a new waveform cache key).
+
+## Gotchas found the hard way
+
+- Apple's FLAC encoder ignores bit-depth hints (`AVEncoderBitDepthHintKey` etc.) and uses the client sample
+  format: feed Int16 for 16-bit sources, Int32 for 24-bit.
+- For FLAC/ALAC, `mFormatFlags` is a bit-depth code (1=16, 3=24) – `kAudioFormatFlagIsFloat` (=1) only means
+  float for LPCM. Use `kAudioFilePropertySourceBitDepth` (what `afinfo` shows) for bit depth.
+- `AVAudioPlayer` takes ~400 ms to open a FLAC; `AVAudioFile` + `AVAudioPlayerNode` ~10 ms.
+- Don't run slow work (AVAsset metadata ~300 ms) before calling the Quick Look completion handler.
+- The spectrogram is pre-scaled to the view's pixel size in both colourings; a playhead move redraws only the strip
+  it crossed. Don't scale the analysis image in `draw()`.
+- QoS `.utility` runs on the efficiency cores: the spectrogram took 5× longer there. Analysis uses `.userInitiated`
+  (it is sequential anyway); the audio itself renders on a realtime thread.
+- FLAC seeking in AudioToolbox scans the file from the start (~250 ms for 8 min), per `AVAudioFile` instance. Setting
+  `framePosition` is lazy: the scan happens in the player node's reader and then blocks the next `node.stop()`.
+  Hence the second, pre-scanned instance for seeks (read the last frame to force the scan), and `FLACIndex` for
+  the analysis.
+- Quick Look holds every click in the preview for the double-click interval (~550 ms, or until release on a long
+  press) before delivering mouseDown; mouse moves arrive in ~10 ms. `PressWatcher` (Views.swift) polls the button
+  while the pointer is over a control and acts on the press itself, then drops the late event. Seek and audio were
+  never the slow part (2–10 ms) – measure event delay with `ProcessInfo.systemUptime - event.timestamp` first.
+- A bare `AudioConverter` fails FLAC packets with paramErr (-50) whatever the output format; `AVAudioConverter`
+  with the file's magic cookie decodes them bit-exactly.
+- Verify conversions are bit-exact by decoding source and output with `AVAudioFile(commonFormat: .pcmFormatInt32)`
+  and comparing samples; check bit depth with `afinfo`.
