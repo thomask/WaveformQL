@@ -5,7 +5,7 @@ a Spek-style spectrogram, and lossless format conversion (FLAC ↔ AIFF ↔ WAV,
 
 ## Layout
 
-- `Sources/Extension/` – the Quick Look preview extension (`local.waveformql.preview`, sandboxed)
+- `Sources/Extension/` – the Quick Look preview extension (`io.github.thomask.waveformql.preview`, sandboxed)
   - `PreviewViewController.swift` – layout, lifecycle, autoplay, convert buttons. Startup order is the priority
     order: completion handler at once, then file open + engine, tags, waveform, spectrogram (logs `@<ms since launch>`)
   - `Playback.swift` – one shared `AVAudioEngine` per process (only one preview plays; warm engine → ~15 ms start).
@@ -15,9 +15,9 @@ a Spek-style spectrogram, and lossless format conversion (FLAC ↔ AIFF ↔ WAV,
   - `Spectrogram.swift` – FFT analysis, half-linear/half-mel axis, cutoff detection, view (pre-scaled bitmaps)
   - `WaveformView.swift`, `Views.swift` (ScrubView base + ease-out animation, play button, artwork, palette)
   - `TrackInfo.swift` – tags/format via AudioToolbox + `Tags` (AVAsset can't read FLAC tags; last-resort artwork)
-- `Sources/App/` – host app `local.waveformql` (LSUIElement). Does conversions because the extension's sandbox
+- `Sources/App/` – host app `io.github.thomask.waveformql` (LSUIElement). Does conversions because the extension's sandbox
   can only read the previewed file. Receives `waveformql://convert?path=&to=&job=`, replies with the distributed
-  notification `local.waveformql.conversion` (object `"<job>\t<ok|error>\t<name or message>"`; sandboxed observers
+  notification `io.github.thomask.waveformql.conversion` (object `"<job>\t<ok|error>\t<name or message>"`; sandboxed observers
   get no userInfo). Also `WaveformQL --convert <file> <flac|aiff|wav> [44100|48000]` for testing.
   - `Converter.swift` – bit-exact copy via AVAudioFile, temp file + atomic move, never overwrites. `cd`: 44.1 kHz /
     `&rate=44100|48000`: resampled copy (mastering quality, bit depth kept) for 88.2/96 kHz sources only: 44.1/48 kHz
@@ -32,10 +32,11 @@ a Spek-style spectrogram, and lossless format conversion (FLAC ↔ AIFF ↔ WAV,
 
 ```sh
 ./build.sh                                   # build, sign (Apple Development), install to ~/Applications, register
+./build.sh --release                         # universal DMG in build/ (not notarized), for GitHub releases
 ./render.sh <audio> <out.png> [progress] [hover]   # LIGHT=1 for light mode
 ./check.sh <audio>...                        # run after touching AudioSource.swift
 ~/Applications/WaveformQL.app/Contents/MacOS/WaveformQL --convert <file> aiff
-/usr/bin/log show --last 2m --style compact --predicate 'subsystem == "local.waveformql"'   # extension logs
+/usr/bin/log show --last 2m --style compact --predicate 'subsystem == "io.github.thomask.waveformql"'   # extension logs
 qlmanage -p <file>                           # open a preview (plays audio: autoplay)
 ```
 

@@ -8,7 +8,7 @@ A Quick Look preview for audio files: a SoundCloud-style waveform, a spectrogram
 playback that starts the instant the panel opens, and one-click lossless conversion.
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111?logo=apple)
-![Apple silicon](https://img.shields.io/badge/Apple%20silicon-native-F26B1D)
+![Universal](https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-F26B1D)
 ![Swift](https://img.shields.io/badge/Swift-zero%20dependencies-F05138?logo=swift&logoColor=white)
 
 <img src="docs/screenshot.png" width="880" alt="WaveformQL previewing an AIFF in Finder: artwork, play button, waveform and spectrogram, two thirds played">
@@ -44,22 +44,34 @@ second row of buttons. Everything at 44.1 or 48 kHz plays as is. Sources: Pionee
 
 ## Install
 
-There's no signed download yet, so for now it's built from source. You need a Mac with Apple silicon and macOS 14 or
-later.
+Needs macOS 14 or later, on Apple silicon or Intel.
 
-1. Install Apple's command line tools: `xcode-select --install`
-2. Create a free signing certificate: in Xcode → Settings → Accounts, add your Apple ID, then
-   Manage Certificates → **+** → Apple Development.
-3. Build and install:
-   ```sh
-   git clone https://github.com/thomask/WaveformQL.git
-   cd WaveformQL
-   ./build.sh
-   ```
-4. Select a track in Finder and press Space.
+1. **Download** `WaveformQL-<version>.dmg` from the [latest release](https://github.com/thomask/WaveformQL/releases/latest),
+   open it and drag **WaveformQL** onto **Applications**.
+2. **Open WaveformQL** from your Applications folder. macOS will say *"Apple could not verify WaveformQL is free of
+   malware"*. Click **Done** (not Move to Trash).
+3. Open **System Settings → Privacy & Security**, scroll down to *"WaveformQL was blocked to protect your Mac"* and
+   click **Open Anyway**. Confirm with your password or Touch ID.
+4. WaveformQL says *"WaveformQL is installed"*. That's it: select a track in Finder and press **Space**.
 
-If you still see the old preview, turn WaveformQL on under System Settings → General → Login Items & Extensions →
-Quick Look. To uninstall, delete `~/Applications/WaveformQL.app`.
+Why the warning? Apple only waves an app through if its developer pays for the Apple Developer Program and sends
+each version to Apple to be checked. WaveformQL isn't checked that way (yet), so macOS asks you to OK it once. Steps
+2 and 3 are needed again after installing a new version.
+
+If Space still shows the old preview, turn WaveformQL on under System Settings → General → Login Items & Extensions
+→ Quick Look. To uninstall, drag WaveformQL from Applications to the Bin.
+
+### Build from source
+
+Needs Apple's command line tools (`xcode-select --install`) and a free signing certificate (Xcode → Settings →
+Accounts: add your Apple ID, then Manage Certificates → **+** → Apple Development).
+
+```sh
+git clone https://github.com/thomask/WaveformQL.git
+cd WaveformQL
+./build.sh             # builds, signs and installs to ~/Applications
+./build.sh --release   # universal build packed into build/WaveformQL-<version>.dmg
+```
 
 ## Under the hood
 
@@ -81,7 +93,7 @@ The full list of Quick Look and Core Audio quirks it works around is in [CLAUDE.
 ./build.sh                                      # build, sign, install to ~/Applications, register the extension
 ./render.sh <audio> out.png [progress] [hover]  # render the preview to a PNG, no Quick Look needed
 ./check.sh <audio>...                           # check the FLAC decoder against Apple's, print the detected cutoff
-/usr/bin/log show --last 5m --style compact --predicate 'subsystem == "local.waveformql"'
+/usr/bin/log show --last 5m --style compact --predicate 'subsystem == "io.github.thomask.waveformql"'
 ```
 
 The conversions also run from the command line:

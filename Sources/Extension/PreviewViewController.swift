@@ -3,7 +3,7 @@ import QuickLookUI
 import AVFoundation
 import os
 
-let logger = Logger(subsystem: "local.waveformql", category: "preview")
+let logger = Logger(subsystem: "io.github.thomask.waveformql", category: "preview")
 
 /// Milliseconds since this extension process was launched (for cold-start timing in the logs).
 func sinceLaunch() -> Int {
@@ -17,7 +17,7 @@ func sinceLaunch() -> Int {
 
 /// Name of the distributed notification the host app posts when a conversion finishes.
 /// object = "<job id>\t<ok|error>\t<file name or message>" (sandboxed observers don't receive userInfo).
-let conversionFinishedNotification = Notification.Name("local.waveformql.conversion")
+let conversionFinishedNotification = Notification.Name("io.github.thomask.waveformql.conversion")
 
 @objc(PreviewViewController)
 final class PreviewViewController: NSViewController, QLPreviewingController, PlaybackOwner {

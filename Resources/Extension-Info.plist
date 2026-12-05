@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleDisplayName</key><string>Waveform Preview</string>
 	<key>CFBundleExecutable</key><string>WaveformPreview</string>
-	<key>CFBundleIdentifier</key><string>local.waveformql.preview</string>
+	<key>CFBundleIdentifier</key><string>io.github.thomask.waveformql.preview</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>WaveformPreview</string>
 	<key>CFBundlePackageType</key><string>XPC!</string>

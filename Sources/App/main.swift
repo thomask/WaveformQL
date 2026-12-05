@@ -6,7 +6,7 @@ import Cocoa
 // rate: resample (for 88.2/96 kHz sources) instead of a bit-exact copy.
 // Runs without a Dock icon (LSUIElement) and quits when idle.
 
-let conversionFinished = Notification.Name("local.waveformql.conversion")
+let conversionFinished = Notification.Name("io.github.thomask.waveformql.conversion")
 
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--convert"), args.count > i + 2 {
@@ -29,15 +29,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var receivedRequest = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Launched by double-click rather than by a convert request: say what this app is.
+        // Launched by double-click rather than by a convert request: switch the preview on and say what this app is.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard !self.receivedRequest else { return }
+            // Opened from the disk image or Downloads, macOS runs a temporary copy: the preview would vanish with it.
+            let path = Bundle.main.bundlePath
+            let installed = path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/")
+            if installed { Self.enablePreview() }
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
-            alert.messageText = "WaveformQL is installed"
-            alert.informativeText = "Select an audio file in Finder and press Space."
+            alert.messageText = installed ? "WaveformQL is installed" : "Move WaveformQL to Applications first"
+            alert.informativeText = installed ? "Select an audio file in Finder and press Space."
+                : "Drag WaveformQL into your Applications folder, then open it from there."
             alert.runModal()
             NSApp.terminate(nil)
+        }
+    }
+
+    /// What build.sh does after installing: register the extension, prefer it for audio, drop Quick Look's caches.
+    private static func enablePreview() {
+        let appex = Bundle.main.bundleURL.appendingPathComponent("Contents/PlugIns/WaveformPreview.appex").path
+        for (tool, args) in [("pluginkit", ["-a", appex]), ("pluginkit", ["-e", "use", "-i", "io.github.thomask.waveformql.preview"]),
+                             ("qlmanage", ["-r"]), ("qlmanage", ["-r", "cache"])] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/" + tool)
+            p.arguments = args
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+            p.waitUntilExit()
         }
     }
 

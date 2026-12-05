@@ -14,7 +14,7 @@ final class Playback {
 
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
-    private let setup = DispatchQueue(label: "local.waveformql.engine-setup", qos: .userInteractive)
+    private let setup = DispatchQueue(label: "io.github.thomask.waveformql.engine-setup", qos: .userInteractive)
     private var file: AVAudioFile?
     private var connectedFormat: AVAudioFormat?
     private var startFrame: AVAudioFramePosition = 0

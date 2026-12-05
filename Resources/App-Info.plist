@@ -4,7 +4,7 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleExecutable</key><string>WaveformQL</string>
-	<key>CFBundleIdentifier</key><string>local.waveformql</string>
+	<key>CFBundleIdentifier</key><string>io.github.thomask.waveformql</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>WaveformQL</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
@@ -16,7 +16,7 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleURLName</key><string>local.waveformql.convert</string>
+			<key>CFBundleURLName</key><string>io.github.thomask.waveformql.convert</string>
 			<key>CFBundleURLSchemes</key><array><string>waveformql</string></array>
 		</dict>
 	</array>
