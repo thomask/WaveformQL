@@ -1,0 +1,5 @@
+/* Self-hosted (latin subset) so the page makes no third-party requests. SIL Open Font License: OFL-*.txt */
+@font-face { font-family: "Funnel Display"; src: url("funnel-display.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Funnel Sans"; src: url("funnel-sans.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("dm-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("dm-mono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }

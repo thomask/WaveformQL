@@ -85,37 +85,86 @@ func icon(pixels: Int) -> Data {
 
 // MARK: - Disk image background (640×400 points; build.sh puts the icons at (170, 190) and (470, 190))
 
-/// 20 points taller than the window shows on macOS 26+, plain at the bottom: older macOS has a 4-point shorter title
-/// bar, so its window shows a little more.
+/// The project site's typefaces (docs/assets/fonts, SIL Open Font License), so the window matches the site.
+func siteFont(_ file: String, _ name: String, _ size: CGFloat) -> NSFont {
+    let data = try! Data(contentsOf: repo.appendingPathComponent("docs/assets/fonts/\(file)")) as CFData
+    let faces = CTFontManagerCreateFontDescriptorsFromData(data) as! [CTFontDescriptor]
+    let face = faces.first { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String == name }!
+    return CTFontCreateWithFontDescriptor(face, size, nil) as NSFont
+}
+
+func srgb(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+}
+
+/// Draws `text` with its first baseline `top` points below the window's top edge (y up, 400 tall), starting at `x`,
+/// or ending at `x` when `hanging` (the step numbers hang in the margin, so every line starts on the tiles' edge).
+func text(_ ctx: CGContext, _ string: String, _ font: NSFont, _ color: CGColor, x: CGFloat, top: CGFloat, kern: CGFloat = 0,
+          hanging: Bool = false) {
+    let line = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: NSColor(cgColor: color)!, .kern: kern])
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+    line.draw(at: CGPoint(x: hanging ? x - line.size().width : x, y: 400 - top - font.descender))
+    NSGraphicsContext.restoreGraphicsState()
+}
+
+/// The site's look: a graphite window, the first step as the heading, the next two steps below with orange numbers.
+/// Each icon stands on a mid-grey tile because Finder writes the icon names black in light mode and white in dark
+/// mode whatever the background: at the tile's foot (#76767c) both have 4.5:1. 20 points taller than the window
+/// shows on macOS 26+, plain at the bottom: older macOS has a 4-point shorter title bar, so its window shows more.
 func dmgBackground(scale: CGFloat) -> Data {
     png(width: Int(640 * scale), height: Int(420 * scale), scale: scale) { ctx in
+        ctx.setFillColor(srgb(0x1c1c20))
+        ctx.fill(CGRect(x: 0, y: 0, width: 640, height: 420))
         ctx.translateBy(x: 0, y: 20)
-        // Mid graphite: Finder writes the icon names black in light mode and white in dark mode, and both need to
-        // stay readable (around #767676 both have ~4.5:1 contrast).
-        ctx.drawLinearGradient(gradient([CGColor(srgbRed: 0.50, green: 0.50, blue: 0.53, alpha: 1),
-                                         CGColor(srgbRed: 0.43, green: 0.43, blue: 0.46, alpha: 1)]),
-                               start: CGPoint(x: 0, y: 400), end: CGPoint(x: 0, y: -20), options: [.drawsAfterEndLocation])
-        ctx.drawRadialGradient(gradient([gray(1, 0.07), gray(1, 0)]), startCenter: CGPoint(x: 320, y: 230), startRadius: 0,
-                               endCenter: CGPoint(x: 320, y: 230), endRadius: 340, options: [])
+        ctx.drawRadialGradient(gradient([gray(1, 0.06), gray(1, 0)]), startCenter: CGPoint(x: 120, y: 400), startRadius: 0,
+                               endCenter: CGPoint(x: 120, y: 400), endRadius: 420, options: [])
 
-        // The arrow is a waveform: quiet, even bars for the shaft, then a loud bar shrinking to a point for the head.
-        // Bars are centred on the icons' middle line (y 190 from the top), fading in from the app towards Applications.
-        let shaft: [CGFloat] = [12, 16, 13, 18, 14, 17, 13, 16, 14, 17]
-        let head: [CGFloat] = [70, 60, 50, 40, 30, 20, 10]
+        // Tiles: 200×192 round the icon (y 126–254 from the top) and its name (about 258–274).
+        for centre in [CGFloat(170), 470] {
+            let tile = CGRect(x: centre - 100, y: 400 - 292, width: 200, height: 192)
+            let path = CGPath(roundedRect: tile, cornerWidth: 22, cornerHeight: 22, transform: nil)
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: -8), blur: 24, color: gray(0, 0.45))
+            ctx.addPath(path)
+            ctx.setFillColor(srgb(0x76767c))
+            ctx.fillPath()
+            ctx.restoreGState()
+            ctx.saveGState()
+            ctx.addPath(path)
+            ctx.clip()
+            ctx.drawLinearGradient(gradient([srgb(0x88888e), srgb(0x76767c)]), start: CGPoint(x: 0, y: tile.maxY),
+                                   end: CGPoint(x: 0, y: tile.minY + 60), options: [.drawsAfterEndLocation])
+            ctx.addPath(CGPath(roundedRect: tile.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 21.5, cornerHeight: 21.5, transform: nil))
+            ctx.setStrokeColor(gray(1, 0.14))
+            ctx.setLineWidth(1)
+            ctx.strokePath()
+            ctx.restoreGState()
+        }
+
+        // The arrow is a waveform, like the site's: quiet bars for the shaft, a loud bar shrinking to a point for the
+        // head, on the icons' middle line (y 190 from the top), fading in from the app towards Applications.
+        let shaft: [CGFloat] = [10, 14, 11, 15, 12, 14]
+        let head: [CGFloat] = [56, 46, 36, 26, 16, 8]
         let heights = shaft + head
-        let step: CGFloat = 8, width: CGFloat = 5, left: CGFloat = 320 - step * CGFloat(heights.count) / 2
+        let step: CGFloat = 7, width: CGFloat = 4, left: CGFloat = 320 - step * CGFloat(heights.count) / 2
         for (i, h) in heights.enumerated() {
-            let fade = min(1, 0.5 + CGFloat(i) / CGFloat(shaft.count) * 0.5)
+            let fade = min(1, 0.45 + CGFloat(i) / CGFloat(shaft.count) * 0.55)
             bar(ctx, CGRect(x: left + CGFloat(i) * step + (step - width) / 2, y: 210 - h / 2, width: width, height: h),
                 radius: 2, [orangeTop.copy(alpha: fade)!, orange.copy(alpha: fade)!])
         }
 
-        let caption = NSAttributedString(string: "Then open WaveformQL once from Applications to switch the preview on.", attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor(white: 1, alpha: 0.85)])
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-        caption.draw(at: CGPoint(x: 320 - caption.size().width / 2, y: 52))
-        NSGraphicsContext.restoreGraphicsState()
+        let heading = siteFont("funnel-display.woff2", "FunnelDisplay-Light_Regular", 26)
+        text(ctx, "1", heading, orange, x: 60, top: 62, hanging: true)
+        text(ctx, "Drag WaveformQL onto Applications", heading, srgb(0xf2f2f4), x: 70, top: 62, kern: -0.6)
+        let body = siteFont("funnel-sans.woff2", "FunnelSans-Light_Regular", 12.5)
+        let number = siteFont("funnel-sans.woff2", "FunnelSans-Light_SemiBold", 12.5)
+        for (i, step) in ["Open WaveformQL from Applications. macOS says it can't check the app: click Done.",
+                          "In System Settings, Privacy & Security, click Open Anyway and confirm."].enumerated() {
+            let top = 330 + CGFloat(i) * 22
+            text(ctx, "\(i + 2)", number, orange, x: 60, top: top, hanging: true)
+            text(ctx, step, body, srgb(0xc9c9cf), x: 70, top: top)
+        }
     }
 }
 
