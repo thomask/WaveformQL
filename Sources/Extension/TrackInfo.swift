@@ -11,6 +11,7 @@ struct TrackInfo {
     var details: [String] = []   // e.g. ["FLAC", "44.1 kHz", "16-bit"]
     /// "flac", "aiff" or "wav" when the file is integer lossless audio in one of those containers (conversion source).
     var losslessFormat: String?
+    var bitDepth = 0                 // FLAC holds at most 24, so 32-bit PCM gets no bit-exact FLAC offer
     /// 44100 or 48000 for lossless mono/stereo files above 48 kHz, which CDJs before the NXS2 can't play: the exact
     /// half for 88.2/96 kHz. 44.1 and 48 kHz at 16 or 24 bits play on every CDJ, so those get no offer.
     var cdjRate: Double?
@@ -43,10 +44,7 @@ struct TrackInfo {
         defer { AudioFileClose(fid) }
 
         var hasTitle = false
-        var size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
-        var dict: Unmanaged<CFDictionary>?
-        if AudioFileGetProperty(fid, kAudioFilePropertyInfoDictionary, &size, &dict) == noErr,
-           let tags = dict?.takeRetainedValue() as? [String: Any] {
+        if let tags = audioFileProperty(fid, kAudioFilePropertyInfoDictionary, Unmanaged<CFDictionary>?.none)?.takeRetainedValue() as? [String: Any] {
             func tag(_ key: String) -> String? {
                 guard let s = (tags[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
                 return s
@@ -56,28 +54,15 @@ struct TrackInfo {
             album = tag(kAFInfoDictionary_Album)
         }
 
-        size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
-        var art: Unmanaged<CFData>?
-        if AudioFileGetProperty(fid, kAudioFilePropertyAlbumArtwork, &size, &art) == noErr, let data = art?.takeRetainedValue() {
+        if let data = audioFileProperty(fid, kAudioFilePropertyAlbumArtwork, Unmanaged<CFData>?.none)?.takeRetainedValue() {
             artwork = NSImage(data: data as Data)
         }
-
-        var asbd = AudioStreamBasicDescription()
-        size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        AudioFileGetProperty(fid, kAudioFilePropertyDataFormat, &size, &asbd)
-        var bitRate: UInt32 = 0
-        size = UInt32(MemoryLayout<UInt32>.size)
-        AudioFileGetProperty(fid, kAudioFilePropertyBitRate, &size, &bitRate)
-        var sourceBits: Int32 = 0    // what `afinfo` calls "source bit depth"; negative means float
-        size = UInt32(MemoryLayout<Int32>.size)
-        AudioFileGetProperty(fid, kAudioFilePropertySourceBitDepth, &size, &sourceBits)
-        var seconds: Float64 = 0
-        size = UInt32(MemoryLayout<Float64>.size)
-        AudioFileGetProperty(fid, kAudioFilePropertyEstimatedDuration, &size, &seconds)
-        duration = seconds
-
-        // For FLAC/ALAC mFormatFlags holds a bit-depth code, so the float flag only means float for PCM.
-        let isFloat = sourceBits < 0 || (asbd.mFormatID == kAudioFormatLinearPCM && asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0)
+        let asbd = audioFileProperty(fid, kAudioFilePropertyDataFormat, AudioStreamBasicDescription())
+        let bitRate = audioFileProperty(fid, kAudioFilePropertyBitRate, UInt32(0))
+        let sourceBits = audioFileProperty(fid, kAudioFilePropertySourceBitDepth, Int32(0))
+        duration = audioFileProperty(fid, kAudioFilePropertyEstimatedDuration, Float64(0))
+        let isFloat = isFloat(asbd, sourceBits: sourceBits)
+        bitDepth = sourceBits != 0 ? Int(abs(sourceBits)) : Int(asbd.mBitsPerChannel)
         let ext = url.pathExtension.lowercased()
         details = Self.describe(asbd, sourceBits: sourceBits, isFloat: isFloat, bitRate: bitRate, ext: ext)
         switch (asbd.mFormatID, ext) {

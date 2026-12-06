@@ -20,14 +20,11 @@ struct Tags {
         if let data = try? Data(contentsOf: url, options: .alwaysMapped) {
             if url.pathExtension.lowercased() == "flac" {
                 tags = FLACMetadata.readTags(data)
-            } else if data.starts(with: Array("ID3".utf8)) {          // MP3: tag at the start of the file
-                tags = ID3.parse(data.subdata(in: 0..<min(data.count, 10 + data.syncsafe(6))))
-            } else if let id3 = ChunkFile.findID3(data) {           // AIFF / WAV chunk
-                tags = ID3.parse(id3)
+            } else {                     // AIFF / WAV chunk, or MP3's tag at the start of the file
+                tags = ID3.parse(ChunkFile.findID3(data) ?? data)
             }
         }
-        if tags.fields.isEmpty { tags.fields = audioToolboxFields(url) }
-        if tags.artwork == nil { tags.artwork = audioToolboxArtwork(url) }
+        if tags.fields.isEmpty || tags.artwork == nil { addAudioToolboxTags(url, to: &tags) }
         return tags
     }
 
@@ -53,30 +50,35 @@ struct Tags {
                                            "key signature": "INITIALKEY", "copyright": "COPYRIGHT", "ISRC": "ISRC",
                                            "subtitle": "SUBTITLE"]
 
-    private static func audioToolboxFields(_ url: URL) -> [(key: String, value: String)] {
+    private static func addAudioToolboxTags(_ url: URL, to tags: inout Tags) {
         var fileID: AudioFileID?
-        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &fileID) == noErr, let fid = fileID else { return [] }
+        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &fileID) == noErr, let fid = fileID else { return }
         defer { AudioFileClose(fid) }
-        var size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
-        var dict: Unmanaged<CFDictionary>?
-        guard AudioFileGetProperty(fid, kAudioFilePropertyInfoDictionary, &size, &dict) == noErr,
-              let info = dict?.takeRetainedValue() as? [String: Any] else { return [] }
-        return audioToolboxKeys.compactMap { atKey, key in
-            guard let v = (info[atKey] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
-            return (key, v)
-        }.sorted { $0.key < $1.key }
+        if tags.fields.isEmpty,
+           let info = audioFileProperty(fid, kAudioFilePropertyInfoDictionary, Unmanaged<CFDictionary>?.none)?.takeRetainedValue() as? [String: Any] {
+            tags.fields = audioToolboxKeys.compactMap { atKey, key in
+                guard let v = (info[atKey] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+                return (key, v)
+            }.sorted { $0.key < $1.key }
+        }
+        if tags.artwork == nil, let data = audioFileProperty(fid, kAudioFilePropertyAlbumArtwork, Unmanaged<CFData>?.none)?
+            .takeRetainedValue() as Data?, !data.isEmpty {
+            tags.artwork = Artwork(data: data, mime: sniffMime(data))
+        }
     }
+}
 
-    private static func audioToolboxArtwork(_ url: URL) -> Artwork? {
-        var fileID: AudioFileID?
-        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &fileID) == noErr, let fid = fileID else { return nil }
-        defer { AudioFileClose(fid) }
-        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
-        var art: Unmanaged<CFData>?
-        guard AudioFileGetProperty(fid, kAudioFilePropertyAlbumArtwork, &size, &art) == noErr,
-              let data = art?.takeRetainedValue() as Data?, !data.isEmpty else { return nil }
-        return Artwork(data: data, mime: sniffMime(data))
-    }
+/// A fixed-size AudioToolbox file property, or `fallback` when the file doesn't have it.
+func audioFileProperty<T>(_ fid: AudioFileID, _ id: AudioFilePropertyID, _ fallback: T) -> T {
+    var value = fallback, size = UInt32(MemoryLayout<T>.size)
+    let status = withUnsafeMutableBytes(of: &value) { AudioFileGetProperty(fid, id, &size, $0.baseAddress!) }
+    return status == noErr ? value : fallback
+}
+
+/// `sourceBits` is `afinfo`'s "source bit depth" (negative = float). For FLAC/ALAC mFormatFlags holds a bit-depth
+/// code, so the float flag only means float for PCM.
+func isFloat(_ f: AudioStreamBasicDescription, sourceBits: Int32) -> Bool {
+    sourceBits < 0 || (f.mFormatID == kAudioFormatLinearPCM && f.mFormatFlags & kAudioFormatFlagIsFloat != 0)
 }
 
 func sniffMime(_ d: Data) -> String {
@@ -96,21 +98,44 @@ enum ID3 {
                            "MEDIA": "TMED", "GROUPING": "TIT1"]
     private static let keysByFrame = Dictionary(uniqueKeysWithValues: frameIDs.map { ($1, $0) })
         .merging(["TYER": "DATE", "TDRC": "DATE"]) { a, _ in a }
+    /// ID3v2.2 (3-letter frames, written by iTunes into AIFFs) → v2.3, for the frames read here.
+    private static let v22 = ["TT2": "TIT2", "TP1": "TPE1", "TAL": "TALB", "TP2": "TPE2", "TCO": "TCON", "TRK": "TRCK",
+                              "TPA": "TPOS", "TCM": "TCOM", "TBP": "TBPM", "TKE": "TKEY", "TCR": "TCOP", "TRC": "TSRC",
+                              "TPB": "TPUB", "TXT": "TEXT", "TT3": "TIT3", "TP3": "TPE3", "TP4": "TPE4", "TEN": "TENC",
+                              "TMT": "TMED", "TT1": "TIT1", "TYE": "TYER", "TDA": "TDAT", "TXX": "TXXX", "COM": "COMM",
+                              "PIC": "APIC"]
 
-    static func parse(_ d: Data) -> Tags {
+    static func parse(_ tag: Data) -> Tags {
         var tags = Tags()
-        guard d.count > 10, d.starts(with: Array("ID3".utf8)), d[5] & 0xC0 == 0 else { return tags } // no unsync / ext header
-        let version = d[3]
-        guard version == 3 || version == 4 else { return tags }
-        let end = min(d.count, 10 + d.syncsafe(6))
-        var pos = 10
-        while pos + 10 <= end, d[pos] != 0 {
-            let id = d.ascii(pos, 4)
-            let size = version == 4 ? d.syncsafe(pos + 4) : d.be32(pos + 4)
-            let bodyStart = pos + 10
-            guard size > 0, bodyStart + size <= end else { break }
-            let body = d.subdata(in: bodyStart..<bodyStart + size)
+        guard tag.count > 10, tag.starts(with: Array("ID3".utf8)), (2...4).contains(tag[3]) else { return tags }
+        let version = tag[3], flags = tag[5]
+        var d = tag.subdata(in: 10..<min(tag.count, 10 + tag.syncsafe(6)))
+        if version < 4, flags & 0x80 != 0 { d = resynchronised(d) }   // v2.4 marks this per frame
+        var pos = 0
+        if version > 2, flags & 0x40 != 0, d.count >= 4 {               // skip the extended header
+            pos = version == 4 ? d.syncsafe(0) : 4 + d.be32(0)
+        }
+        let headerSize = version == 2 ? 6 : 10
+        var dayMonth: String?                                           // v2.3 TDAT, "DDMM"
+        while pos + headerSize <= d.count, d[pos] != 0 {
+            let id = version == 2 ? v22[d.ascii(pos, 3)] ?? "" : d.ascii(pos, 4)
+            let size = version == 2 ? Int(d[pos + 3]) << 16 | Int(d[pos + 4]) << 8 | Int(d[pos + 5])
+                : version == 4 ? d.syncsafe(pos + 4) : d.be32(pos + 4)
+            let bodyStart = pos + headerSize
+            guard size > 0, bodyStart + size <= d.count else { break }
+            var body = d.subdata(in: bodyStart..<bodyStart + size)
             pos = bodyStart + size
+            if version > 2 {
+                let format = d[bodyStart - 1]
+                // v2.3: compressed 0x80, encrypted 0x40, group byte 0x20. v2.4: group byte 0x40, compressed 0x08,
+                // encrypted 0x04, unsynchronised 0x02, data length 0x01.
+                if format & (version == 3 ? 0xC0 : 0x0C) != 0 { continue }
+                let skip = (format & (version == 3 ? 0x20 : 0x40) != 0 ? 1 : 0) + (version == 4 && format & 0x01 != 0 ? 4 : 0)
+                guard body.count > skip else { continue }
+                body = body.subdata(in: skip..<body.count)
+                if version == 4, format & 0x02 != 0 || flags & 0x80 != 0 { body = resynchronised(body) }
+            }
+            guard !body.isEmpty else { continue }
             let enc = body[0]
             let rest = body.subdata(in: 1..<body.count)
 
@@ -125,7 +150,10 @@ enum ID3 {
                 let s = decode(text, enc)
                 if !s.isEmpty { tags.fields.append(("COMMENT", s)) }
             case "APIC":
-                let (mimeData, afterMime) = splitTerminated(rest, encoding: 0)
+                // v2.3/2.4: MIME type, zero-terminated. v2.2: 3-letter image format ("JPG").
+                guard version > 2 || rest.count > 3 else { continue }
+                let (mimeData, afterMime) = version == 2 ? (rest.subdata(in: 0..<3), rest.subdata(in: 3..<rest.count))
+                    : splitTerminated(rest, encoding: 0)
                 guard afterMime.count > 1 else { continue }
                 let pictureType = afterMime[0]
                 let (_, image) = splitTerminated(afterMime.subdata(in: 1..<afterMime.count), encoding: enc)
@@ -133,6 +161,8 @@ enum ID3 {
                     let mime = String(decoding: mimeData, as: UTF8.self)
                     tags.artwork = Artwork(data: image, mime: mime.contains("/") ? mime : sniffMime(image))
                 }
+            case "TDAT":
+                dayMonth = decode(rest, enc)
             default:
                 if let key = keysByFrame[id] {
                     let s = decode(rest, enc)
@@ -140,7 +170,19 @@ enum ID3 {
                 }
             }
         }
+        // v2.3 keeps the year (TYER) and day + month (TDAT) apart.
+        if let dm = dayMonth?.wholeMatch(of: #/(\d\d)(\d\d)/#),
+           let i = tags.fields.firstIndex(where: { $0.key == "DATE" && $0.value.wholeMatch(of: #/\d{4}/#) != nil }) {
+            tags.fields[i].value += "-\(dm.2)-\(dm.1)"
+        }
         return tags
+    }
+
+    /// Undoes ID3 unsynchronisation: every FF 00 back to FF.
+    private static func resynchronised(_ d: Data) -> Data {
+        var out = Data(capacity: d.count)
+        for (i, b) in d.enumerated() where !(b == 0 && i > 0 && d[i - 1] == 0xFF) { out.append(b) }
+        return out
     }
 
     /// ID3v2.3, UTF-16 text (the most widely read flavour).
@@ -158,7 +200,9 @@ enum ID3 {
             let value = values.joined(separator: "; ")
             switch key {
             case "COMMENT": frame("COMM", Data([1]) + Data("eng".utf8) + utf16("") + Data([0, 0]) + utf16(value))
-            case "DATE": frame("TYER", Data([1]) + utf16(String(value.prefix(4))))
+            case "DATE":                                                    // v2.3 has no full-date frame
+                frame("TYER", Data([1]) + utf16(String(value.prefix(4))))
+                if let m = value.prefixMatch(of: #/\d{4}-(\d\d)-(\d\d)/#) { frame("TDAT", Data([1]) + utf16("\(m.2)\(m.1)")) }
             default:
                 if let id = frameIDs[key] {
                     frame(id, Data([1]) + utf16(value))

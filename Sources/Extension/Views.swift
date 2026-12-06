@@ -159,7 +159,6 @@ final class PlayButton: NSView {
         return w
     }()
 
-    override var intrinsicContentSize: NSSize { NSSize(width: 52, height: 52) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

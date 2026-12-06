@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.png" width="128" alt="">
+
 # WaveformQL
 
 **Press Space on a track in Finder and actually see what you're listening to.**
@@ -10,6 +12,7 @@ playback that starts the instant the panel opens, and one-click lossless convers
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111?logo=apple)
 ![Universal](https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-F26B1D)
 ![Swift](https://img.shields.io/badge/Swift-zero%20dependencies-F05138?logo=swift&logoColor=white)
+![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 <img src="docs/screenshot.png" width="880" alt="WaveformQL previewing an AIFF in Finder: artwork, play button, waveform and spectrogram, two thirds played">
 
@@ -86,6 +89,9 @@ Quick Look gives a preview very little time and a tight sandbox. A few things th
   frame headers itself and decodes in parallel: an 8-minute FLAC on a local disk is analysed in under 100 ms.
 - **Clicks on the press.** Quick Look holds every click in a preview for about half a second, in case it turns into
   a double-click. WaveformQL watches the mouse button itself and seeks in 10–20 ms.
+- **Converting without opening the sandbox.** The preview can only read the file you're looking at. Conversions run
+  in a small helper inside the preview that only the preview can reach: no URL scheme or launch rights that a web page
+  or another app could use.
 - **No dependencies.** Plain Swift on Apple's own frameworks, built with `swiftc`. No Xcode project.
 
 The full list of Quick Look and Core Audio quirks it works around is in [CLAUDE.md](CLAUDE.md).
@@ -96,12 +102,21 @@ The full list of Quick Look and Core Audio quirks it works around is in [CLAUDE.
 ./build.sh                                      # build, sign, install to ~/Applications, register the extension
 ./render.sh <audio> out.png [progress] [hover]  # render the preview to a PNG, no Quick Look needed
 ./check.sh <audio>...                           # check the FLAC decoder against Apple's, print the detected cutoff
+                                                # (check.sh is a link to render.sh: the script's name picks the tool)
 /usr/bin/log show --last 5m --style compact --predicate 'subsystem == "io.github.thomask.waveformql"'
 ```
 
-The conversions also run from the command line:
-`~/Applications/WaveformQL.app/Contents/MacOS/WaveformQL --convert <file> <flac|aiff|wav> [44100|48000]`
+The conversions also run from the command line, through the converter inside the extension:
+`~/Applications/WaveformQL.app/Contents/PlugIns/WaveformPreview.appex/Contents/XPCServices/Converter.xpc/Contents/MacOS/WaveformQLConverter --convert <file> <flac|aiff|wav> [44100|48000]`
 
 ## Credits
 
 The waveform is inspired by SoundCloud's player, the spectrogram by [Spek](https://www.spek.cc).
+
+## License
+
+Copyright (C) 2026 thomask
+
+WaveformQL is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).

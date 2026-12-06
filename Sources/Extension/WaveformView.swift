@@ -9,7 +9,6 @@ final class WaveformView: ScrubView {
             needsDisplay = true
         }
     }
-    var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0 { didSet { needsDisplay = true } }
 
     private let barWidth: CGFloat = 2
@@ -94,7 +93,7 @@ final class WaveformView: ScrubView {
         guard duration > 0 else { return }
         badge(formatTime(duration), x: bounds.maxX, align: .right, bottom: baseline - 3, text: NSColor(white: 0.8, alpha: 1))
         if progress > 0 {
-            badge(formatTime(currentTime), x: 0, align: .left, bottom: baseline - 3, text: Palette.orangeTop)
+            badge(formatTime(progress * duration), x: 0, align: .left, bottom: baseline - 3, text: Palette.orangeTop)
         }
         if let h = hoverFraction {
             badge(formatTime(h * duration), x: CGFloat(h) * bounds.width, align: .center, bottom: baseline - 3,

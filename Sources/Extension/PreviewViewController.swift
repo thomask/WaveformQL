@@ -15,10 +15,6 @@ func sinceLaunch() -> Int {
     return Int((Date().timeIntervalSince1970 - (Double(start.tv_sec) + Double(start.tv_usec) / 1e6)) * 1000)
 }
 
-/// Name of the distributed notification the host app posts when a conversion finishes.
-/// object = "<job id>\t<ok|error>\t<file name or message>" (sandboxed observers don't receive userInfo).
-let conversionFinishedNotification = Notification.Name("io.github.thomask.waveformql.conversion")
-
 @objc(PreviewViewController)
 final class PreviewViewController: NSViewController, QLPreviewingController, PlaybackOwner {
     let artworkView = ArtworkView()
@@ -42,11 +38,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     private var analysisStarted = false
     private var closeKeyWasUp = false
     private var pausedByHiding = false
-    private var visibilityObserver: NSObjectProtocol?
-    var autoplay = true                 // the render tool turns this off
     private var ticker: Timer?
     private let cancel = CancelToken()
-    private var conversionJob: String?
     private var readyParts = 0
     var onReady: (() -> Void)?          // metadata, waveform and spectrogram all loaded (used by the render tool)
 
@@ -57,8 +50,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
         root.onWindowChange = { [weak self] window in
             logger.notice("window \(window == nil ? "removed" : "attached", privacy: .public)")
             if window == nil, self?.appeared == true { self?.close(reason: "window removed") }
-            self?.observeVisibility(of: window)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged(_:)),
+                                               name: NSWindow.didChangeOcclusionStateNotification, object: nil)
 
         titleLabel.maximumNumberOfLines = 2   // long remix titles next to the convert buttons
         titleLabel.cell?.wraps = true
@@ -151,7 +145,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
     /// Waveform first; the spectrogram decodes the file again, so it waits until the waveform is on screen. Then the
     /// seek pre-scan, which reads the file once more.
     private func analyzeIfReady() {
-        guard appeared, !analysisStarted, let url = fileURL, let file = audioFile else { return }
+        guard appeared, !analysisStarted, let url = fileURL, audioFile != nil else { return }
         analysisStarted = true
         WaveformAnalyzer.load(url: url, cancel: cancel) { [weak self] levels in
             guard let self else { return }
@@ -162,7 +156,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
                 self?.spectrogram.result = result
                 logger.notice("spectrogram shown @\(sinceLaunch(), privacy: .public)ms")
                 self?.partReady()
-                self?.prescanForSeeking(file, url: url)
+                self?.prescanForSeeking(url)
             }
         }
     }
@@ -211,7 +205,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
                 let label = Self.makeLabel(size: 11, weight: .medium, color: .tertiaryLabelColor)
                 label.stringValue = title
                 return [label] + ["flac", "aiff", "wav"].compactMap { format in
-                    guard cd || format != source else { return info.cdjRate != nil ? NSGridCell.emptyContentView : nil }
+                    // Same rate: not the source's own format, nor FLAC for 32-bit (FLAC holds at most 24 bits).
+                    let offered = cd || format != source && (format != "flac" || info.bitDepth <= 24)
+                    guard offered else { return info.cdjRate != nil ? NSGridCell.emptyContentView : nil }
                     let b = NSButton(title: format.uppercased(), target: self, action: #selector(convertClicked(_:)))
                     b.identifier = NSUserInterfaceItemIdentifier(format)
                     b.tag = cd ? 1 : 0
@@ -239,41 +235,24 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
         if readyParts == 3 { onReady?() }
     }
 
-    // MARK: Conversion (done by the host app: the extension's sandbox can't write next to the file)
+    // MARK: Conversion (by the converter service: the extension's sandbox can't write next to the file)
 
     @objc private func convertClicked(_ sender: NSButton) {
         guard let url = fileURL, let target = sender.identifier?.rawValue else { return }
-        let job = UUID().uuidString
-        conversionJob = job
-        var c = URLComponents()
-        c.scheme = "waveformql"
-        c.host = "convert"
-        c.queryItems = [URLQueryItem(name: "path", value: url.path), URLQueryItem(name: "to", value: target),
-                        URLQueryItem(name: "job", value: job)]
-            + (sender.tag == 1 ? [URLQueryItem(name: "rate", value: cdjRate.map { String(Int($0)) })] : [])
-        guard let request = c.url else { return }
-
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(conversionFinished(_:)),
-                                                            name: conversionFinishedNotification, object: nil)
         setConverting(true, status: "Converting to \(sender.title)\(sender.tag == 1 ? " " + rateLabel : "")…")
-        // Needs the "(allow lsopen)" sandbox exception (Extension.entitlements); extensionContext.open always fails here.
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        NSWorkspace.shared.open(request, configuration: config) { [weak self] _, error in
-            guard let error else { return }
-            let e = error as NSError
-            DispatchQueue.main.async {
-                logger.error("could not reach host app: \(e.domain, privacy: .public) \(e.code, privacy: .public) \(String(describing: e.userInfo), privacy: .public)")
-                self?.setConverting(false, status: "Couldn't start WaveformQL app")
-            }
+        let connection = NSXPCConnection(serviceName: converterServiceName)
+        connection.remoteObjectInterface = NSXPCInterface(with: ConverterService.self)
+        connection.resume()
+        let finish = { [weak self] (status: String) in
+            connection.invalidate()
+            DispatchQueue.main.async { self?.setConverting(false, status: status) }
         }
-    }
-
-    @objc private func conversionFinished(_ note: Notification) {
-        let parts = (note.object as? String)?.components(separatedBy: "\t") ?? []
-        guard parts.count >= 3, parts[0] == conversionJob else { return }
-        DispatchQueue.main.async {
-            self.setConverting(false, status: parts[1] == "ok" ? "✓ Saved \(parts[2])" : "Failed: \(parts[2])")
+        let converter = connection.remoteObjectProxyWithErrorHandler { error in
+            logger.error("converter unreachable: \(error.localizedDescription, privacy: .public)")
+            finish("Couldn't reach the converter")
+        } as? ConverterService
+        converter?.convert(path: url.path, to: target, sampleRate: sender.tag == 1 ? cdjRate ?? 0 : 0) { name, error in
+            finish(name.map { "✓ Saved \($0)" } ?? "Failed: \(error ?? "unknown error")")
         }
     }
 
@@ -297,8 +276,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
         analyzeIfReady()
     }
 
-    private func prescanForSeeking(_ file: AVAudioFile, url: URL) {
-        guard file.fileFormat.streamDescription.pointee.mFormatID != kAudioFormatLinearPCM else { return }
+    private func prescanForSeeking(_ url: URL) {
+        guard let file = audioFile, file.fileFormat.streamDescription.pointee.mFormatID != kAudioFormatLinearPCM else { return }
         Task { [weak self] in
             let scanned = await Task.detached(priority: .userInitiated) { () -> AVAudioFile? in
                 // Reading the last frame scans the packet table once (setting framePosition alone is lazy).
@@ -316,7 +295,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
 
     /// Autoplay once the view is on screen and the file is open.
     private func startIfReady() {
-        guard appeared, autoplay, !autoplayed, isVisible, let file = audioFile else { return }
+        guard appeared, !autoplayed, isVisible, let file = audioFile else { return }
         closeKeyWasUp = false
         autoplayed = true
         let playback = Playback.shared
@@ -330,20 +309,12 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
 
     private func togglePlayback() {
         let playback = Playback.shared
-        guard let file = audioFile else {
-            pendingStart = waveform.progress * waveform.duration
-            return
-        }
-        if !playback.isOwned(by: self) {
-            playback.take(file, for: self)
-            playback.play(from: waveform.progress * playback.duration, for: self)
-        } else if playback.isPlaying {
+        if playback.isOwned(by: self), playback.isPlaying {
             playback.pause(for: self)
+            syncUI()
         } else {
-            playback.play(from: playback.currentTime, for: self)
+            seek(to: waveform.progress)   // a paused or not-yet-owned track resumes where the playhead is
         }
-        startTicker()
-        syncUI()
     }
 
     private func seek(to fraction: Double) {
@@ -373,7 +344,6 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
         if !playButton.isPlaying { stopTicker() }
         guard owned else { return }
         let d = playback.duration, t = playback.currentTime
-        waveform.currentTime = t
         waveform.progress = d > 0 ? t / d : 0
         spectrogram.progress = waveform.progress
     }
@@ -390,30 +360,14 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
 
     /// Quick Look doesn't always tell a preview it was switched away from or back to (no appear/disappear calls), so
     /// the preview that is actually on screen is the one that plays: hidden pauses, shown again resumes.
-    private func observeVisibility(of window: NSWindow?) {
-        if let visibilityObserver { NotificationCenter.default.removeObserver(visibilityObserver) }
-        visibilityObserver = nil
-        guard let window else { return }
-        visibilityObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                                    object: window, queue: .main) { [weak self] _ in
-            self?.visibilityChanged()
-        }
-    }
-
-    private func visibilityChanged() {
+    @objc private func visibilityChanged(_ note: Notification) {
+        guard note.object as? NSWindow === view.window else { return }
         let playback = Playback.shared
         logger.notice("visible=\(self.isVisible, privacy: .public): \(self.fileURL?.lastPathComponent ?? "", privacy: .public)")
         if isVisible {
-            if autoplay, autoplayed, !playback.isOwned(by: self), let file = audioFile {
-                // Jumping back and forth, Quick Look re-shows a preview it kept alive and doesn't tell the one it
-                // covers: the preview on screen takes the audio back, from where it was.
-                playback.take(file, for: self)
-                playback.play(from: waveform.progress * playback.duration, for: self)
-                startTicker()
-            } else if pausedByHiding, playback.isOwned(by: self) {
-                playback.play(from: playback.currentTime, for: self)
-                startTicker()
-            }
+            // Jumping back and forth, Quick Look re-shows a preview it kept alive and doesn't tell the one it covers:
+            // the preview on screen takes the audio back, from where it was.
+            if playback.isOwned(by: self) ? pausedByHiding : autoplayed { seek(to: waveform.progress) }
             startIfReady()
             pausedByHiding = false
         } else if playback.isOwned(by: self), playback.isPlaying {
@@ -437,8 +391,6 @@ final class PreviewViewController: NSViewController, QLPreviewingController, Pla
 
     deinit {
         logger.notice("deinit")
-        DistributedNotificationCenter.default().removeObserver(self)
-        if let visibilityObserver { NotificationCenter.default.removeObserver(visibilityObserver) }
         cancel.cancel()
         ticker?.invalidate()
         DispatchQueue.main.async { Playback.shared.stopIfOrphaned() }

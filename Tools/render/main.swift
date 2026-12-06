@@ -19,7 +19,7 @@ final class Backdrop: NSView {
 _ = NSApplication.shared
 NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
 let vc = PreviewViewController()
-let size = vc.view.frame.size == .zero ? NSSize(width: 760, height: 250) : vc.preferredContentSize
+let size = vc.view.frame.size
 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
 let backdrop = Backdrop(frame: NSRect(origin: .zero, size: size))
 backdrop.color = dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.94, alpha: 1)
@@ -30,7 +30,6 @@ backdrop.addSubview(vc.view)
 
 var ready = false
 vc.onReady = { ready = true }
-vc.autoplay = false
 let t0 = Date()
 vc.preparePreviewOfFile(at: url) { _ in }
 vc.viewDidAppear()   // analysis starts once the preview is on screen
@@ -41,7 +40,6 @@ vc.spectrogram.progress = progress
 vc.spectrogram.hoverFraction = hover
 
 vc.waveform.progress = progress
-vc.waveform.currentTime = progress * vc.waveform.duration
 vc.waveform.hoverFraction = hover
 vc.playButton.isPlaying = progress > 0
 backdrop.layoutSubtreeIfNeeded()

@@ -19,11 +19,13 @@ final class AudioSource: @unchecked Sendable {
         self.url = url
         let local = (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true
         threads = local ? max(1, min(ProcessInfo.processInfo.activeProcessorCount - 2, 8)) : 2
-        if url.pathExtension.lowercased() == "flac", let index = FLACIndex(url: url) {
+        // 3+ channels need a channel layout (the format is nil without one): those take the AVAudioFile path.
+        if url.pathExtension.lowercased() == "flac", let index = FLACIndex(url: url),
+           let f = AVAudioFormat(standardFormatWithSampleRate: index.asbd.mSampleRate,
+                                 channels: AVAudioChannelCount(index.asbd.mChannelsPerFrame)) {
             flac = index
             length = index.totalFrames
-            format = AVAudioFormat(standardFormatWithSampleRate: index.asbd.mSampleRate,
-                                   channels: AVAudioChannelCount(index.asbd.mChannelsPerFrame))!
+            format = f
         } else {
             let file = try AVAudioFile(forReading: url)
             flac = nil
