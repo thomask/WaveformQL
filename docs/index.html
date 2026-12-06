@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WaveformQL: Quick Look for audio files on your Mac</title>
+<meta name="description" content="Press Space on a track in Finder: a waveform you can click, instant playback, a spectrogram that exposes fake lossless files, and one-click FLAC, AIFF and WAV conversion. Free and open source.">
+<meta property="og:title" content="WaveformQL: Quick Look for audio files">
+<meta property="og:description" content="Press Space on a track in Finder and see what you're listening to.">
+<meta property="og:image" content="https://thomask.github.io/WaveformQL/screenshot.png">
+<meta property="og:url" content="https://thomask.github.io/WaveformQL/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#3a3a3f">
+<link rel="icon" href="icon.png">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("fonts/BarlowCondensed-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --graphite: #3a3a3f;   /* page: the icon's and installer's graphite, lighter than black */
+  --faceplate: #2d2d32;  /* Finder window, table header */
+  --ink: #f3f3f5;
+  --muted: #b8b8bf;
+  --orange: #ff5500;     /* the app's played waveform */
+  --orange-hi: #ff7d29;
+  --select: #0a64d6;     /* Finder's selection */
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --text: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--graphite); color: var(--ink); }
+body { margin: 0; font: 17px/1.55 var(--text); -webkit-font-smoothing: antialiased; }
+a { color: var(--ink); text-decoration-color: color-mix(in srgb, var(--orange-hi) 70%, transparent); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--orange-hi); }
+:focus-visible { outline: 2px solid var(--orange-hi); outline-offset: 3px; border-radius: 4px; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+.measure { max-width: 64ch; }
+
+/* Top bar */
+.bar { display: flex; align-items: center; justify-content: space-between; padding-top: 22px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 22px/1 var(--display); text-decoration: none; }
+.brand img { width: 36px; height: 36px; }
+.bar nav a { font-size: 15px; color: var(--muted); }
+
+/* Hero */
+h1 {
+  font: 600 clamp(46px, 7.4vw, 88px)/0.95 var(--display);
+  letter-spacing: -0.005em;
+  margin: 64px 0 22px;
+  max-width: 13em;
+}
+.lede { font-size: 19px; color: var(--muted); margin: 0 0 30px; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.download {
+  display: inline-block; padding: 13px 22px; border-radius: 10px;
+  background: linear-gradient(var(--orange-hi), var(--orange)); color: #1e1e22;
+  font-weight: 650; text-decoration: none;
+}
+.download:hover { filter: brightness(1.06); }
+.get small { color: var(--muted); font-size: 14px; line-height: 1.4; }
+
+/* The demo: a Finder window, and the Quick Look panel that opens over it */
+.stage { display: grid; margin: 56px 0 18px; position: relative; /* the panel's offsetLeft/Top count from here */ }
+.stage > * { grid-area: 1 / 1; }
+.finder {
+  aspect-ratio: 1.5; border-radius: 12px; overflow: hidden;
+  background: var(--faceplate); box-shadow: 0 0 0 1px #ffffff1a, 0 24px 60px #00000059;
+  font: 13px/1 var(--text); color: #e6e6ea;
+}
+.titlebar { display: flex; align-items: center; height: 44px; padding: 0 16px; background: #323237; border-bottom: 1px solid #00000066; }
+.lights { display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.titlebar b { flex: 1; text-align: center; font-weight: 600; margin-right: 52px; }
+.cols, .files li { display: grid; grid-template-columns: 1fr 90px 120px; gap: 12px; align-items: center; padding: 0 18px; }
+.cols { height: 30px; color: #9a9aa2; border-bottom: 1px solid #ffffff14; }
+.files { list-style: none; margin: 6px 8px; padding: 0; }
+.files li { height: 28px; border-radius: 6px; color: #e6e6ea; }
+.files li:nth-child(even) { background: #ffffff08; }
+.files li.selected { background: var(--select); color: #fff; }
+.files li span:not(.name) { color: #a6a6ad; }
+.files li.selected span { color: #fff; }
+.name { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name svg { flex: none; }
+
+.ql {
+  align-self: center; justify-self: center; width: 96%; height: auto;
+  transition: transform .34s cubic-bezier(.2, .9, .25, 1), opacity .2s;
+}
+.js .stage:not(.open) .ql { transform: scale(.04); opacity: 0; }
+
+.hint { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; margin: 0; }
+.key {
+  font: 600 13px/1 var(--text); color: var(--ink); cursor: pointer;
+  width: 112px; height: 34px; border-radius: 7px; border: 0;
+  background: linear-gradient(#57575e, #47474d); box-shadow: 0 3px 0 #1e1e22, inset 0 1px 0 #ffffff26;
+  transition: transform .08s, box-shadow .08s;
+}
+.key.down { transform: translateY(2px); box-shadow: 0 1px 0 #1e1e22, inset 0 1px 0 #ffffff26; }
+.no-js-hidden { display: none; }
+.js .no-js-hidden { display: flex; }
+
+/* Sections */
+section { margin-top: 104px; }
+h2 { font: 600 40px/1 var(--display); margin: 0 0 28px; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 56px; margin: 0; }
+.features dt { font-weight: 650; margin-bottom: 4px; }
+.features dd { margin: 0; color: var(--muted); }
+
+table { border-collapse: collapse; width: 100%; font-size: 16px; margin-bottom: 22px; }
+th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #ffffff1f; vertical-align: top; }
+thead th { background: var(--faceplate); font-weight: 600; font-size: 14px; color: var(--muted); }
+tbody th { font-weight: 600; }
+td.no { color: #8e8e96; }
+.table { overflow-x: auto; }
+
+ol.steps { margin: 0 0 24px; padding-left: 1.4em; }
+ol.steps li { margin-bottom: 12px; padding-left: .3em; }
+ol.steps li::marker { font: 600 20px var(--display); color: var(--orange-hi); }
+.note { color: var(--muted); }
+
+footer { margin: 120px 0 0; padding: 28px 0 44px; border-top: 1px solid #ffffff1f; color: var(--muted); font-size: 15px; }
+footer p { margin: 0 0 6px; }
+
+@media (max-width: 720px) {
+  .wrap { padding: 0 18px; }
+  h1 { margin-top: 44px; }
+  .features { grid-template-columns: 1fr; }
+  .cols, .files li { grid-template-columns: 1fr; }
+  .cols span:not(:first-child), .files li span:not(.name) { display: none; }
+  .finder { aspect-ratio: 1.3; }
+  th, td { padding: 10px 7px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ql, .key { transition: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="doc" viewBox="0 0 14 17"><path d="M1.5 .5h7l4 4v11a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z" fill="#d9d9de"/><path d="M8.5 .5v4h4" fill="#a9a9b0"/><path d="M4 9v3M6 7.5v6M8 9.5v2M10 8.5v4" stroke="#ff5500" stroke-width="1.2" stroke-linecap="round"/></symbol>
+  <symbol id="img" viewBox="0 0 14 17"><path d="M1.5 .5h7l4 4v11a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z" fill="#d9d9de"/><path d="M8.5 .5v4h4" fill="#a9a9b0"/><path d="M3 13l3-4 2 2.5 1.5-1.5 2 3z" fill="#7d8b9e"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="bar">
+    <a class="brand" href="./"><img src="icon.png" alt="">WaveformQL</a>
+    <nav><a href="https://github.com/thomask/WaveformQL">Source on GitHub</a></nav>
+  </header>
+
+  <main>
+    <h1>Press Space on a track and see what you're listening to.</h1>
+    <p class="lede measure">WaveformQL replaces the Quick Look preview for audio files on your Mac. It plays the moment the
+      preview opens, shows a waveform you can click to jump around, draws a spectrogram that gives away MP3s posing as
+      lossless files, and converts between FLAC, AIFF and WAV in one click.</p>
+    <div class="get">
+      <a class="download" href="https://github.com/thomask/WaveformQL/releases/download/v0.2/WaveformQL-0.2.dmg">Download for Mac</a>
+      <small>Version 0.2, 3.2 MB. Free and open source.<br>macOS 14 or later, Apple silicon or Intel.</small>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="finder" aria-hidden="true">
+        <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><b>S.F.2 – Dicke Luft</b></div>
+        <div class="cols"><span>Name</span><span>Size</span><span>Kind</span></div>
+        <ul class="files">
+          <li><span class="name"><svg width="14" height="17"><use href="#doc"/></svg>A. Dicke Luft.aif</span><span>72.2 MB</span><span>AIFF audio</span></li>
+          <li class="selected"><span class="name"><svg width="14" height="17"><use href="#doc"/></svg>B. Du Bist Wie Glas.aif</span><span>39 MB</span><span>AIFF audio</span></li>
+          <li><span class="name"><svg width="14" height="17"><use href="#img"/></svg>cover.jpg</span><span>412 KB</span><span>JPEG image</span></li>
+        </ul>
+      </div>
+      <img class="ql" id="ql" src="screenshot.png" width="1922" height="1308"
+           alt="The WaveformQL preview of an AIFF by S.F.2: cover art, a play button, the title and format, Convert to FLAC and WAV buttons, a waveform two thirds played in orange, and a spectrogram below it.">
+    </div>
+    <p class="hint no-js-hidden"><button class="key" id="key" type="button" aria-controls="ql" aria-pressed="false">Space</button>
+      opens and closes the preview, like in Finder.</p>
+
+    <section aria-labelledby="what">
+      <h2 id="what">What you get</h2>
+      <dl class="features">
+        <div><dt>It just plays</dt><dd>Audio starts as the preview opens and stops the moment you press Space again.
+          Click anywhere in the waveform or spectrogram to jump there, without Quick Look's usual half-second delay.</dd></div>
+        <div><dt>A waveform you can read</dt><dd>SoundCloud-style bars, the played part in orange. Cached, so going back to
+          a track is instant.</dd></div>
+        <div><dt>A spectrogram that tells the truth</dt><dd>A FLAC whose highs stop dead at 16 to 20 kHz was made from an
+          MP3 or AAC. WaveformQL marks the cutoff and says so.</dd></div>
+        <div><dt>Convert in one click</dt><dd>Between FLAC, AIFF and WAV, identical sample for sample, with tags and
+          artwork, never overwriting a file. Not offered for MP3 or AAC: an MP3 inside a FLAC is still an MP3.</dd></div>
+        <div><dt>Tags and artwork</dt><dd>For FLAC, AIFF, WAV, MP3, M4A and CAF.</dd></div>
+        <div><dt>Happy on a NAS</dt><dd>Works over network shares and reads only what it needs, so stepping through a
+          folder stays quick.</dd></div>
+      </dl>
+    </section>
+
+    <section aria-labelledby="cdj">
+      <h2 id="cdj">Which CDJs play what</h2>
+      <div class="table">
+        <table>
+          <thead><tr><th scope="col">Player</th><th scope="col">WAV and AIFF, 44.1–48 kHz</th><th scope="col">88.2 and 96 kHz</th><th scope="col">FLAC and ALAC</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">CDJ-850, CDJ-2000NXS, XDJ-700, XDJ-1000</th><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
+            <tr><th scope="row">CDJ-2000NXS2, CDJ-3000</th><td>Yes</td><td>From USB and SD</td><td>Yes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="measure">For older decks, convert FLAC to AIFF: nothing is lost. Files above 48 kHz get a second row of
+        buttons that makes a 44.1 or 48 kHz copy, keeping 24 bits. Everything at 44.1 or 48 kHz plays as it is.
+        From Pioneer's manuals, <a href="https://github.com/joeselway/Pioneer-DJ-File-Formats">collected here</a>.</p>
+    </section>
+
+    <section aria-labelledby="install">
+      <h2 id="install">Install</h2>
+      <ol class="steps measure">
+        <li><a href="https://github.com/thomask/WaveformQL/releases/download/v0.2/WaveformQL-0.2.dmg">Download the disk image</a>,
+          open it and drag WaveformQL onto Applications.</li>
+        <li>Open WaveformQL from Applications. macOS says it can't verify the app: click Done.</li>
+        <li>Open System Settings, then Privacy &amp; Security. Scroll down, click Open Anyway and confirm with your
+          password or Touch ID.</li>
+        <li>Select a track in Finder and press Space.</li>
+      </ol>
+      <p class="note measure">Why the warning? Apple only waves an app through when its developer pays for Apple's
+        developer program and has every version checked. WaveformQL isn't, so macOS asks you to allow it once per
+        version. To uninstall, drag WaveformQL from Applications to the Bin.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>WaveformQL is free software under the <a href="https://github.com/thomask/WaveformQL/blob/main/LICENSE">GPL-3.0</a>,
+      made by <a href="https://github.com/thomask">thomask</a>. <a href="https://github.com/thomask/WaveformQL">Source</a>,
+      <a href="https://github.com/thomask/WaveformQL/releases">all releases</a>.</p>
+    <p>The waveform is inspired by SoundCloud, the spectrogram by <a href="https://www.spek.cc">Spek</a>.</p>
+  </footer>
+</div>
+
+<script>
+// The page's one moment: Quick Look's zoom from the selected file, on load and whenever Space is pressed here.
+const stage = document.getElementById('stage'), panel = document.getElementById('ql'), key = document.getElementById('key');
+const row = stage.querySelector('.selected');
+
+function toggle(open = !stage.classList.contains('open')) {
+  // Zoom from the selected file's icon, as Quick Look does.
+  const s = stage.getBoundingClientRect(), r = row.getBoundingClientRect();
+  panel.style.transformOrigin = `${r.left - s.left - panel.offsetLeft + 26}px ${r.top - s.top + r.height / 2 - panel.offsetTop}px`;
+  stage.classList.toggle('open', open);
+  key.setAttribute('aria-pressed', String(open));
+  key.classList.add('down');
+  setTimeout(() => key.classList.remove('down'), 140);
+}
+
+key.addEventListener('click', () => toggle());
+
+// Space toggles the preview only while the demo is on screen and nothing else has focus; elsewhere it scrolls as usual.
+let demoInView = true;
+new IntersectionObserver(([e]) => { demoInView = e.intersectionRatio > 0.4; }, { threshold: [0, 0.4, 1] }).observe(stage);
+addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'Space' && demoInView && document.activeElement === document.body) { e.preventDefault(); toggle(); }
+  if (e.key === 'Escape' && stage.classList.contains('open')) toggle(false);
+});
+
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) toggle(true);
+else setTimeout(() => toggle(true), 700);
+</script>
+</body>
+</html>
