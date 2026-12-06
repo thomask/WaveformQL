@@ -170,8 +170,12 @@ enum SpectrogramAnalyzer {
         }
     }
 
-    /// The frequency of a steep drop (≥ 25 dB within ±300 Hz) above 10 kHz with near silence above it: the low-pass a
-    /// lossy encoder leaves (MP3 128k ≈ 16 kHz, 320k ≈ 20 kHz), or a lower sample rate's filter in an upsampled file.
+    /// Where the music stops, if the band above it is empty: the low-pass a lossy encoder leaves (MP3 128k ≈ 17 kHz,
+    /// 320k ≈ 20 kHz, AAC's gentler slope included) or a lower sample rate's top in an upsampled file. Each candidate
+    /// above 10 kHz compares the music just below it (median of 1.4 kHz) with the loudest 1 kHz stretch anywhere above
+    /// it (each stretch by its median, so a lone tone doesn't count). The largest step of at least 20 dB wins, if the
+    /// band above is near silent and the band below is music, not a test tone; the cutoff is where the slope crosses
+    /// midway. Genuine files step 13-15 dB at their natural roll-off, transcodes 22 dB and more (MP3, AAC, 128k-320k).
     static func cutoff(_ power: [Float], binHz: Double) -> Double? {
         let n = power.count
         let raw = power.map { 10 * log10f(max($0, 1e-30)) }
@@ -179,22 +183,36 @@ enum SpectrogramAnalyzer {
             let a = max(0, i - 2), b = min(n - 1, i + 2)
             return raw[a...b].reduce(0, +) / Float(b - a + 1)
         }
-        let w = max(2, Int(300 / binHz)), start = Int(10_000 / binHz)
-        guard start - w > Int(200 / binHz), start < n - 3 * w else { return nil }
-        let body = db[Int(200 / binHz)..<start].max()!
+        func bin(_ hz: Double) -> Int { min(n - 1, Int(hz / binHz)) }
+        func median(_ range: Range<Int>) -> Float { db[range].sorted()[range.count / 2] }
+        let nyquist = Double(n) * binHz
+        // CD rates: below the file's own anti-alias filter (20.5-22 kHz). Higher rates: up to a 48 kHz source's top.
+        let first = bin(10_000), last = bin(nyquist <= 24_000 ? min(20_400, nyquist - 1200) : 26_000)
+        let stride = max(1, bin(50)), width = bin(1000)
+        guard first - bin(1500) > bin(200), first < last, last + bin(100) + width < n else { return nil }
+        let body = db[bin(200)..<first].max()!
 
-        var best = -1, bestDrop: Float = 0
-        for b in start..<(n - 2 * w) where db[b - w] - db[b + w] > bestDrop {
-            bestDrop = db[b - w] - db[b + w]
-            best = b
+        let starts = Array(Swift.stride(from: first, to: n - width, by: stride))
+        var loudest = starts.map { median($0..<($0 + width)) }             // then: the loudest at or above each start
+        for i in loudest.indices.dropLast().reversed() { loudest[i] = max(loudest[i], loudest[i + 1]) }
+
+        var best: (bin: Int, below: Float, above: Float)?
+        for b in Swift.stride(from: first, through: last, by: stride) {
+            let k = (b + bin(100) - first + stride - 1) / stride
+            guard k < loudest.count else { break }
+            let below = median((b - bin(1500))..<(b - bin(100))), above = loudest[k]
+            guard below >= body - 80, above <= body - 50, below - above >= max(20, best.map { $0.below - $0.above } ?? 0)
+            else { continue }
+            best = (b, below, above)
         }
-        guard best > 0, bestDrop >= 25 else { return nil }
-        let above = db[(best + w)...].reduce(0, +) / Float(n - best - w)
-        guard above < body - 60 else { return nil }
-        // the edge: where the slope crosses the middle of the drop
-        let mid = (db[best - w] + db[best + w]) / 2
-        var edge = best - w
-        while edge < best + w, db[edge] >= mid { edge += 1 }
+        guard let best else { return nil }
+        let mid = (best.below + best.above) / 2
+        var edge = best.bin
+        if db[edge] >= mid {
+            while edge < n - 1, db[edge] >= mid { edge += 1 }
+        } else {
+            while edge > first, db[edge - 1] < mid { edge -= 1 }
+        }
         return Double(edge) * binHz
     }
 }

@@ -42,8 +42,11 @@ WAV/AIFF at 44.1 or 48 kHz).
 - Conversion: FLAC, AIFF, WAV, bit-exact, tags and artwork kept, never overwrites; FLAC holds at most 24-bit; MP3 and
   AAC are never converted. 88.2/96 kHz files also get a 44.1/48 kHz copy with their bit depth kept.
 - Tags and artwork for FLAC, AIFF, WAV, MP3, M4A and CAF.
-- The automatic cutoff label ("Cutoff … typical of a lossy source") is unreliable as of 2026-12-06 (missed an
-  AAC-sourced FLAC, mislabelled an MP3-sourced one): claim only what the spectrogram picture shows.
+- The cutoff label ("Cutoff … typical of a lossy source", "likely upsampled"): since 2026-12-06 it compares the band
+  below each candidate with everything above it. Tested on LAME 128/192/320/V0, Apple and ffmpeg AAC 128/256 and an
+  upsampled 44.1→96 kHz file (all flagged), genuine 44.1/48 kHz files and a lone tone (none). Limits: an edge at
+  20.5 kHz or above gets no verdict (a CD's own filter sits there too), and a 48 kHz master upsampled to 96 kHz with
+  quiet highs isn't flagged.
 
 ## Brand Commitments
 
