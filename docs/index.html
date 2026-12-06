@@ -71,12 +71,12 @@ main > .hero > .wrap { height: auto; display: block; }
 .desk::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
 /* the capture is 1984 x 1144 px with its shadow; the window itself is x 112-1870, y 75-995 */
-.hero__stage > img.desk__finder { inset: auto; left: 0; top: -3.5%; width: 100%; height: auto; object-fit: fill; }
-.desk__ql { position: absolute; right: 1.5%; bottom: -1.5%; width: 63%; }
+.hero__stage > img.desk__finder { inset: auto; left: -.3%; top: 1.9%; width: 72%; height: auto; object-fit: fill; }
+.desk__ql { position: absolute; right: 1.5%; bottom: -1%; width: 62%; }
 .desk__ql > img { display: block; width: 100%; height: auto; }
 /* Quick Look's own open: the panel grows out of the selected row, once */
 @media (prefers-reduced-motion: no-preference) {
-  .desk__ql { animation: ql-open .5s cubic-bezier(.2, .9, .25, 1) .5s both; transform-origin: 2% 4%; }
+  .desk__ql { animation: ql-open .5s cubic-bezier(.2, .9, .25, 1) .5s both; transform-origin: -17% 0%; }
   @keyframes ql-open { from { transform: scale(.04); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
 }
 /* a phone: a taller scene, the Finder window across the top, the panel larger in front */
@@ -174,7 +174,7 @@ main > .hero > .wrap { height: auto; display: block; }
         <p class="hero__proof">Free, GPL-3.0. macOS 14 or later, 3.2&nbsp;MB.</p>
       </div>
       <div class="desk hero__stage" role="img" aria-label="A Finder window of the folder S.F.2 – Dicke Luft with B. Du Bist Wie Glas.aif selected, and WaveformQL's Quick Look preview of it in front: cover art, title and format, Convert to FLAC and WAV buttons, a waveform played in orange up to 2:17 of 3:23, and a spectrogram.">
-        <img class="desk__finder" src="img/finder.webp" srcset="img/finder-1000.webp 1000w, img/finder.webp 1984w" sizes="(max-width: 639px) 135vw, min(100vw, 1280px)" alt="" aria-hidden="true" width="1984" height="1144" fetchpriority="high" data-source="client" data-subject="a Finder window">
+        <img class="desk__finder" src="img/finder.webp" srcset="img/finder-1000.webp 1000w, img/finder.webp 1984w" sizes="(max-width: 639px) 135vw, min(72vw, 922px)" alt="" aria-hidden="true" width="1984" height="1144" fetchpriority="high" data-source="client" data-subject="a Finder window">
         <div class="desk__ql" aria-hidden="true"><img src="img/ql.webp" srcset="img/ql-960.webp 960w, img/ql.webp 1922w" sizes="(max-width: 639px) 100vw, 60vw" alt="" width="1922" height="1308" fetchpriority="high" data-source="client" data-subject="the WaveformQL Quick Look preview"></div>
       </div>
     </div></div>
@@ -182,7 +182,7 @@ main > .hero > .wrap { height: auto; display: block; }
 
   <section class="section statement" id="waveform" data-moment="word-highlight" aria-label="The waveform">
     <div class="wrap">
-      <p class="mo-wh__text">The waveform covers the whole track at once: a breakdown is a dip, <strong>the drop</strong> is the wall after it, and a click starts playback right there.</p>
+      <p class="mo-wh__text">Jump straight to <strong>the drop</strong>.</p>
       <img class="wave" src="img/waveform.webp" srcset="img/waveform-1000.webp 1000w, img/waveform.webp 2740w" sizes="90vw" width="2740" height="236" loading="lazy" data-source="client" data-subject="a WaveformQL waveform"
            alt="WaveformQL's waveform of a 5:28 track, played in orange up to 3:23: a quiet intro, a loud section, a breakdown, a second loud section, a long quieter stretch, then the drop that runs to the end.">
     </div>
@@ -191,7 +191,7 @@ main > .hero > .wrap { height: auto; display: block; }
   <section class="section" id="spectrogram" aria-labelledby="spectrogram-h">
     <div class="wrap">
       <div class="grid section-head--pair">
-        <h2 id="spectrogram-h" class="span-5">Transcodes leave an empty band in the spectrogram</h2>
+        <h2 id="spectrogram-h" class="span-5">Spectrograms to find transcodes</h2>
         <p class="t-lead span-6 start-7">An MP3 or AAC encoder cuts the highs: around 16&nbsp;kHz at 128&nbsp;kbps, 20&nbsp;kHz at 320. Converting to FLAC doesn't bring them back, and the spectrogram runs to the top of the file's range.</p>
       </div>
       <div class="pair">
