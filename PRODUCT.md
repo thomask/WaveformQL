@@ -35,7 +35,7 @@ WAV/AIFF at 44.1 or 48 kHz).
 
 ## Capabilities and Constraints
 
-- macOS 14 or later, Apple silicon and Intel; 3.2 MB disk image (v0.2).
+- macOS 14 or later, Apple silicon and Intel; 2.9 MB disk image (v0.3).
 - Not notarized: the app is self-signed, so macOS asks the user to allow it once per version (Open Anyway).
 - The preview extension is sandboxed with read access to the previewed file and no network entitlement; conversion
   runs in an XPC service embedded in the extension, reachable only by it.
