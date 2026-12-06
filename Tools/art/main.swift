@@ -154,11 +154,11 @@ func dmgBackground(scale: CGFloat) -> Data {
                 radius: 2, [orangeTop.copy(alpha: fade)!, orange.copy(alpha: fade)!])
         }
 
-        let heading = siteFont("funnel-display.woff2", "FunnelDisplay-Light_Regular", 26)
+        let heading = siteFont("hanken-grotesk.woff2", "HankenGrotesk-Regular", 26)
         text(ctx, "1", heading, orange, x: 60, top: 62, hanging: true)
         text(ctx, "Drag WaveformQL onto Applications", heading, srgb(0xf2f2f4), x: 70, top: 62, kern: -0.6)
-        let body = siteFont("funnel-sans.woff2", "FunnelSans-Light_Regular", 12.5)
-        let number = siteFont("funnel-sans.woff2", "FunnelSans-Light_SemiBold", 12.5)
+        let body = siteFont("hanken-grotesk.woff2", "HankenGrotesk-Regular", 12.5)
+        let number = siteFont("hanken-grotesk.woff2", "HankenGrotesk-Regular_SemiBold", 12.5)
         for (i, step) in ["Open WaveformQL from Applications. macOS says it can't check the app: click Done.",
                           "In System Settings, Privacy & Security, click Open Anyway and confirm."].enumerated() {
             let top = 330 + CGFloat(i) * 22

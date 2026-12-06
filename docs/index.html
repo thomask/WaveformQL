@@ -30,13 +30,13 @@
   --p-accent: #ff5500; --p-accent-ink: #1c1c20; --p-action: #ff5500; --p-action-ink: #1c1c20;
   --p-inv-bg: #f2f2f4; --p-inv-surface: #e1e1e3; --p-inv-ink: #1c1c20; --p-inv-muted: #5f5f62;
   --p-inv-accent: #1c1c20; --p-inv-accent-ink: #f2f2f4; --p-inv-action: #1c1c20; --p-inv-action-ink: #f2f2f4;
-  --font-display: "Funnel Display", system-ui, sans-serif;
-  --font-text: "Funnel Sans", system-ui, sans-serif;
+  --font-display: "Hanken Grotesk", system-ui, sans-serif;
+  --font-text: "Hanken Grotesk", system-ui, sans-serif;
   --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --display-weight: 400;
   --display-tracking: -0.03em;
-  --display-tracking-xl: -0.04em;
-  --ly-scale: 0.98;
+  --display-tracking-xl: -0.038em;
+  --ly-scale: 1;
 }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
@@ -58,9 +58,25 @@
     var(--ground-bg); }
 .hero__art::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.hero__art > .ly-piece--main > img { display: block; width: 100%; height: auto; filter: drop-shadow(0 22px 40px rgb(0 0 0 / .32)); }
-.hero__art > .ly-piece--note { left: var(--s-6); bottom: var(--s-6); width: 300px; z-index: 2; }
-@media (max-width: 1023px) { .hero__art > .ly-piece--note { left: var(--s-4); bottom: var(--s-4); width: 270px; } }
+/* the window and its card are one group, centred in the frame's height, so a tall frame never leaves the card
+   stranded at its foot; the window still runs out through the frame's right edge */
+.hero__art > .ly-piece--main { top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+.qlshot { position: relative; margin-bottom: 56px; }
+.qlshot > img { display: block; width: 100%; height: auto; filter: drop-shadow(0 22px 40px rgb(0 0 0 / .32)); }
+.qlshot > .qlcard { position: absolute; left: calc(var(--s-6) - var(--s-8)); bottom: -56px; width: 300px; z-index: 2; }
+@media (max-width: 1023px) { .qlshot > .qlcard { left: calc(var(--s-4) - var(--s-6)); width: 270px; } }
+@media (max-width: 639px) { .qlshot { margin-bottom: 0; } .qlshot > .qlcard { display: none; } }
+/* a desktop window taller than 16:10 (a tall or portrait window) keeps that proportion, as at 1440x900: the
+   hero and the sections stop at 62.5vw tall (768px at least) instead of stretching to the window */
+@media (min-width: 1024px) {
+  :root { --scr: min(100svh, max(62.5vw, 768px)); }
+  main > :is(section, .section):not(.hero), footer.closing { height: calc(var(--h, 1) * var(--scr)); }
+  main > .hero { height: var(--scr); }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  main > :is(section, .section):not(.hero), footer.closing { height: auto; min-height: calc(var(--h, 1) * var(--scr)); }
+}
+
 .hero__proof { font-size: var(--t-small); color: var(--muted); }
 .qlcard { background: rgb(36 36 40 / .96); color: #f2f2f4; border-radius: 12px; padding: 14px 16px;
   box-shadow: 0 0 0 1px rgb(255 255 255 / .08) inset, 0 18px 40px -12px rgb(0 0 0 / .5); font: 400 14px/1.4 var(--font-text); }
@@ -125,7 +141,7 @@
 </head>
 <body>
 <!-- tasteskill deal: kind software; hero collage; palette: the client's own (brand: graphite #1c1c20 and the
-     waveform orange #ff5500 of its icon, installer and preview); type funnel; nav-centre; footer-dark; close-type;
+     waveform orange #ff5500 of its icon, installer and preview); type hanken (dealt funnel; swapped at the client's word: too angular); nav-centre; footer-dark; close-type;
      rhythm space; buttons pill; mark: the client's icon; ground sand; moment word-highlight; no effect, no scene -->
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
@@ -160,13 +176,15 @@
       </div>
       <div class="hero__art span-6 start-7" role="img" aria-label="WaveformQL's preview of an AIFF by S.F.2: cover art, title and format, a waveform played in orange up to 2:17, and a spectrogram; beside it a card for the FLAC copy it saved, with tags, cover art and samples unchanged">
         <div class="ly-piece ly-piece--main" aria-hidden="true">
-          <img src="img/preview.webp" srcset="img/preview-760.webp 760w, img/preview.webp 1740w" sizes="(max-width: 1023px) 92vw, 46vw" alt="" width="1740" height="1126" fetchpriority="high" data-source="client" data-subject="the WaveformQL preview window">
-        </div>
-        <div class="ly-piece ly-piece--note qlcard" aria-hidden="true" data-ly-steps="700">
-          <div class="qlcard__row"><p class="qlcard__title">Convert to FLAC</p><span class="qlcard__chip" data-step data-step-at="4">Saved</span></div>
-          <div class="qlcard__line" data-step><svg viewBox="0 0 12 12" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 9l5-6"/></svg><span><b>B. Du Bist Wie Glas.flac</b> next to the AIFF</span></div>
-          <div class="qlcard__line" data-step><svg viewBox="0 0 12 12" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 9l5-6"/></svg><span><b>Tags and cover art</b> copied</span></div>
-          <div class="qlcard__line" data-step><svg viewBox="0 0 12 12" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 9l5-6"/></svg><span><b>Same samples</b> as the AIFF</span></div>
+          <div class="qlshot">
+            <img src="img/preview.webp" srcset="img/preview-760.webp 760w, img/preview.webp 1740w" sizes="(max-width: 1023px) 92vw, 46vw" alt="" width="1740" height="1126" fetchpriority="high" data-source="client" data-subject="the WaveformQL preview window">
+            <div class="qlcard">
+              <div class="qlcard__row"><p class="qlcard__title">Convert to FLAC</p><span class="qlcard__chip">Saved</span></div>
+              <div class="qlcard__line"><svg viewBox="0 0 12 12" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 9l5-6"/></svg><span><b>B. Du Bist Wie Glas.flac</b> next to the AIFF</span></div>
+              <div class="qlcard__line"><svg viewBox="0 0 12 12" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 9l5-6"/></svg><span><b>Tags and cover art</b> copied</span></div>
+              <div class="qlcard__line"><svg viewBox="0 0 12 12" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 9l5-6"/></svg><span><b>Same samples</b> as the AIFF</span></div>
+            </div>
+          </div>
         </div>
       </div>
     </div></div>
