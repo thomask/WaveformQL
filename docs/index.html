@@ -55,14 +55,14 @@ main > :is(section, .section):not(.hero), footer.closing { height: auto !importa
 main > .hero { height: auto !important; min-height: 0 !important; }
 main > .hero > .wrap { height: auto; display: block; }
 
-/* the hero: the words over a desk scene, a Finder window with the track selected and the real Quick Look
-   panel in front of it. The scene is drawn at 1280 wide and scales with its box (--u is one design pixel) */
-.hero--desk h1 { font-size: var(--ly-h1-col); hyphens: manual; text-wrap: balance; }
+/* the hero: the words in one column, then a desk scene: a real Finder window (a capture, its sidebar
+   reduced to the stock items) with the track selected, and the real Quick Look panel in front of it */
+.hero--desk h1 { font-size: var(--ly-h1); hyphens: manual; }
+.hero-copy > .hero__lead { max-width: 36em; }
 /* a picture panel is as tall as its picture plus a margin of the lit ground */
 .panel.shot-panel { --p-h: auto !important; padding: var(--s-7); }
 @media (max-width: 639px) { .term-panel { --p-h: 410px !important; } }
 .stack-6 > :is(p, ol) + div { margin-top: var(--s-7); }
-.desk-hero__text { align-items: end; row-gap: var(--s-5); }
 .desk { position: relative; width: 100%; container-type: inline-size; aspect-ratio: 1280 / 690; margin-top: var(--s-8);
   border-radius: var(--r-lg); overflow: hidden; --action: var(--ground-ink); background:
     radial-gradient(70% 60% at 18% 12%, color-mix(in oklab, var(--ground-surface) 80%, white), transparent 70%),
@@ -70,43 +70,20 @@ main > .hero > .wrap { height: auto; display: block; }
     var(--ground-bg); }
 .desk::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.desk > * { --u: calc(100cqw / 1280); }
-.finder { position: absolute; left: 3%; top: 5.5%; width: 62%; height: 66%; display: grid; grid-template-columns: calc(176 * var(--u)) 1fr;
-  border-radius: calc(14 * var(--u)); overflow: hidden; background: #2b2b30; color: #e6e6ea;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 calc(24 * var(--u)) calc(60 * var(--u)) rgb(0 0 0 / .35);
-  font: 400 calc(13 * var(--u)) / 1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; }
-.finder__side { background: #333338; padding: calc(18 * var(--u)) calc(12 * var(--u)); border-right: 1px solid rgb(0 0 0 / .45); }
-.finder__lights { display: flex; gap: calc(8 * var(--u)); margin: 0 0 calc(26 * var(--u)) calc(6 * var(--u)); }
-.finder__lights i { width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: 50%; background: #ff5f57; }
-.finder__lights i:nth-child(2) { background: #febc2e; } .finder__lights i:nth-child(3) { background: #28c840; }
-.finder__side p { margin: 0 0 calc(8 * var(--u)) calc(6 * var(--u)); font-size: calc(11 * var(--u)); font-weight: 600; color: #8e8e96; }
-.finder__side span { display: block; padding: calc(7 * var(--u)) calc(8 * var(--u)); border-radius: calc(6 * var(--u)); }
-.finder__side span.is-here { background: rgb(255 255 255 / .1); }
-.finder__main { min-width: 0; }
-.finder__bar { display: flex; align-items: center; height: calc(52 * var(--u)); padding: 0 calc(18 * var(--u)); font-weight: 600; font-size: calc(14 * var(--u)); }
-.finder__cols, .finder__files li { display: grid; grid-template-columns: minmax(0, 1fr) calc(90 * var(--u)) calc(110 * var(--u)); gap: calc(12 * var(--u)); align-items: center; padding: 0 calc(16 * var(--u)); }
-.finder__cols { height: calc(30 * var(--u)); color: #9a9aa2; font-size: calc(12 * var(--u)); border-bottom: 1px solid rgb(255 255 255 / .08); }
-.finder__files { list-style: none; margin: calc(6 * var(--u)) calc(8 * var(--u)); padding: 0; }
-.finder__files li { height: calc(30 * var(--u)); border-radius: calc(6 * var(--u)); }
-.finder__files li:nth-child(even) { background: rgb(255 255 255 / .03); }
-.finder__files li.is-sel { background: #0a64d6; color: #fff; }
-.finder__files li > span:not(.finder__name) { color: #a6a6ad; } .finder__files li.is-sel > span { color: #fff; }
-.finder__name { display: flex; align-items: center; gap: calc(8 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finder__name svg { flex: none; width: calc(14 * var(--u)); height: calc(17 * var(--u)); }
-.desk__ql { position: absolute; right: 1%; bottom: -1%; width: 66%; }
+/* the capture is 1984 x 1144 px with its shadow; the window itself is x 112-1870, y 75-995 */
+.hero__stage > img.desk__finder { inset: auto; left: 0; top: -3.5%; width: 100%; height: auto; object-fit: fill; }
+.desk__ql { position: absolute; right: 1.5%; bottom: -1.5%; width: 63%; }
 .desk__ql > img { display: block; width: 100%; height: auto; }
 /* Quick Look's own open: the panel grows out of the selected row, once */
 @media (prefers-reduced-motion: no-preference) {
-  .desk__ql { animation: ql-open .5s cubic-bezier(.2, .9, .25, 1) .5s both; transform-origin: -24% 10%; }
+  .desk__ql { animation: ql-open .5s cubic-bezier(.2, .9, .25, 1) .5s both; transform-origin: 2% 4%; }
   @keyframes ql-open { from { transform: scale(.04); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
 }
 /* a phone: a taller scene, the Finder window across the top, the panel larger in front */
 @media (max-width: 639px) {
-  .desk { aspect-ratio: 1 / .9; margin-top: var(--s-6); }
-  .desk > * { --u: calc(100cqw / 640); }
-  .finder { left: 4%; top: 4%; width: 120%; height: 60%; }
-  .desk__ql { right: -3%; bottom: -1%; width: 106%; }
-  .desk__ql { transform-origin: 20% -10%; }
+  .desk { aspect-ratio: 1 / .95; margin-top: var(--s-6); }
+  .hero__stage > img.desk__finder { left: -3.6%; top: -1.6%; width: 135%; }
+  .desk__ql { right: -3%; bottom: -1%; width: 106%; transform-origin: 46% -6%; }
 }
 
 .hero__proof { font-size: var(--t-small); color: var(--muted); }
@@ -187,30 +164,17 @@ main > .hero > .wrap { height: auto; display: block; }
 <main id="top">
   <section class="hero hero--desk" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text">
-      <div class="grid desk-hero__text">
-        <div class="span-6"><h1 id="hero-h">Waveforms and spectrograms in Quick Look</h1></div>
-        <div class="span-5 start-8 stack-5">
-          <p class="hero__lead">WaveformQL replaces Finder's audio preview. The waveform shows where the breaks and drops are, and the spectrogram shows where a file's highs stop.</p>
-          <div class="btn-row">
+      <div class="hero-copy stack-5">
+        <h1 id="hero-h">Waveforms and spectrograms<br> in Quick Look</h1>
+        <p class="hero__lead">WaveformQL replaces Finder's audio preview. The waveform shows where the breaks and drops are, and the spectrogram shows where a file's highs stop.</p>
+        <div class="btn-row">
             <a class="btn btn--primary" href="https://github.com/thomask/WaveformQL/releases/download/v0.2/WaveformQL-0.2.dmg">Download for Mac<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
             <a class="btn btn--secondary" href="https://github.com/thomask/WaveformQL">Read the source</a>
           </div>
-          <p class="hero__proof">Free, GPL-3.0. macOS 14 or later, 3.2&nbsp;MB.</p>
-        </div>
+        <p class="hero__proof">Free, GPL-3.0. macOS 14 or later, 3.2&nbsp;MB.</p>
       </div>
       <div class="desk hero__stage" role="img" aria-label="A Finder window of the folder S.F.2 – Dicke Luft with B. Du Bist Wie Glas.aif selected, and WaveformQL's Quick Look preview of it in front: cover art, title and format, Convert to FLAC and WAV buttons, a waveform played in orange up to 2:17 of 3:23, and a spectrogram.">
-        <div class="finder" aria-hidden="true">
-          <div class="finder__side"><span class="finder__lights"><i></i><i></i><i></i></span><p>Favourites</p><span>Applications</span><span>Desktop</span><span>Downloads</span><span class="is-here">Music</span></div>
-          <div class="finder__main">
-            <div class="finder__bar">S.F.2 – Dicke Luft</div>
-            <div class="finder__cols"><span>Name</span><span>Size</span><span>Kind</span></div>
-            <ul class="finder__files">
-              <li><span class="finder__name"><svg viewBox="0 0 14 17"><path d="M1.5 .5h7l4 4v11a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z" fill="#d9d9de"/><path d="M8.5 .5v4h4" fill="#a9a9b0"/><path d="M4 9v3M6 7.5v6M8 9.5v2M10 8.5v4" stroke="#ff5500" stroke-width="1.2" stroke-linecap="round"/></svg>A. Dicke Luft.aif</span><span>72.2 MB</span><span>AIFF audio</span></li>
-              <li class="is-sel"><span class="finder__name"><svg viewBox="0 0 14 17"><path d="M1.5 .5h7l4 4v11a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z" fill="#d9d9de"/><path d="M8.5 .5v4h4" fill="#a9a9b0"/><path d="M4 9v3M6 7.5v6M8 9.5v2M10 8.5v4" stroke="#ff5500" stroke-width="1.2" stroke-linecap="round"/></svg>B. Du Bist Wie Glas.aif</span><span>39 MB</span><span>AIFF audio</span></li>
-              <li><span class="finder__name"><svg viewBox="0 0 14 17"><path d="M1.5 .5h7l4 4v11a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z" fill="#d9d9de"/><path d="M8.5 .5v4h4" fill="#a9a9b0"/><path d="M3 13l3-4 2 2.5 1.5-1.5 2 3z" fill="#7d8b9e"/></svg>cover.jpg</span><span>412 KB</span><span>JPEG image</span></li>
-            </ul>
-          </div>
-        </div>
+        <img class="desk__finder" src="img/finder.webp" srcset="img/finder-1000.webp 1000w, img/finder.webp 1984w" sizes="(max-width: 639px) 135vw, min(100vw, 1280px)" alt="" aria-hidden="true" width="1984" height="1144" fetchpriority="high" data-source="client" data-subject="a Finder window">
         <div class="desk__ql" aria-hidden="true"><img src="img/ql.webp" srcset="img/ql-960.webp 960w, img/ql.webp 1922w" sizes="(max-width: 639px) 100vw, 60vw" alt="" width="1922" height="1308" fetchpriority="high" data-source="client" data-subject="the WaveformQL Quick Look preview"></div>
       </div>
     </div></div>
